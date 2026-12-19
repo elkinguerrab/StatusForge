@@ -1,0 +1,20 @@
+# Signing keys & local machine config (NEVER commit!)
+*.keystore
+*.jks
+local.properties
+
+# Gradle & build outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.aab
+*.log
+
+# IDE files & local notes
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+MEMORY.md

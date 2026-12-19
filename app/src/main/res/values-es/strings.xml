@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StatusForge</string>
+    <string name="xposed_description">StatusForge · por Elkin</string>
+
+    <string name="status_active">ACTIVADO</string>
+    <string name="status_inactive">DESACTIVADO</string>
+
+    <string name="reboot_title">OPCIONES DE REINICIO</string>
+    <string name="reboot_content">ELIGE SI DESEAS REINICIAR SOLO SYSTEMUI (PARA APLICAR CAMBIOS) O TODO EL DISPOSITIVO. REQUIERE PERMISO ROOT EN MAGISK.</string>
+    <string name="reboot_systemui">REINICIAR SYSTEMUI</string>
+    <string name="reboot_device">REINICIAR DISPOSITIVO</string>
+    <string name="cancel">CANCELAR</string>
+
+    <string name="toast_restarting_systemui">Reiniciando SystemUI…</string>
+    <string name="toast_systemui_failed">No se pudo reiniciar SystemUI (código %1$d). Concede root a StatusForge en Magisk.</string>
+    <string name="toast_restarting_device">Reiniciando dispositivo…</string>
+    <string name="toast_device_failed">No se pudo reiniciar el dispositivo (código %1$d). Concede root en Magisk.</string>
+    <string name="toast_no_root">Sin permisos root: %1$s</string>
+
+    <string name="clock_size_title">TAMAÑO DEL RELOJ</string>
+    <string name="clock_size_original">ORIGINAL</string>
+    <string name="clock_size_hint">INICIO = TAMAÑO ORIGINAL DEL SISTEMA · 10–22 SP PERSONALIZADO</string>
+
+    <string name="language_title">IDIOMA</string>
+    <string name="language_auto">AUTO</string>
+    <string name="language_en">EN</string>
+    <string name="language_es">ES</string>
+
+    <string name="opt_hide_statusbar">OCULTAR BARRA DE ESTADO</string>
+    <string name="opt_hide_clock">OCULTAR RELOJ EN BARRA DE ESTADO</string>
+    <string name="opt_hide_app_icon">OCULTAR ICONOS DE NOTIFICACIONES</string>
+    <string name="opt_hide_wifi">OCULTAR WIFI</string>
+    <string name="opt_hide_mobile">OCULTAR DATOS MÓVILES</string>
+    <string name="opt_hide_battery">OCULTAR BATERÍA</string>
+    <string name="opt_hide_carrier">OCULTAR OPERADOR (AJUSTES RÁPIDOS)</string>
+    <string name="opt_hide_privacy_dot">OCULTAR PUNTO VERDE</string>
+    <string name="opt_hide_qs_date">OCULTAR FECHA EN AJUSTES RÁPIDOS</string>
+    <string name="opt_hide_qs_clock">OCULTAR RELOJ EN AJUSTES RÁPIDOS</string>
+    <string name="opt_hide_hotspot">OCULTAR ZONA WI-FI (HOTSPOT)</string>
+    <string name="opt_hide_vibrate">OCULTAR ICONO DE VIBRACIÓN</string>
+    <string name="opt_hide_bluetooth">OCULTAR BLUETOOTH</string>
+    <string name="opt_hide_vpn">OCULTAR VPN</string>
+    <string name="opt_hide_airplane">OCULTAR MODO AVIÓN</string>
+    <string name="opt_hide_alarm">OCULTAR ALARMA</string>
+    <string name="opt_hide_volume">OCULTAR VOLUMEN</string>
+    <string name="opt_hide_mute">OCULTAR SILENCIO</string>
+    <string name="opt_hide_data_saver">OCULTAR AHORRO DE DATOS</string>
+    <string name="opt_hide_rotate">OCULTAR BLOQUEO DE ROTACIÓN</string>
+    <string name="opt_clock_right">MOVER RELOJ A LA DERECHA</string>
+    <string name="opt_bold_time">HORA EN NEGRITA</string>
+    <string name="opt_show_date">MOSTRAR DÍA Y FECHA</string>
+    <string name="opt_show_am_pm">MOSTRAR AM / PM</string>
+    <string name="opt_status_lock">DOBLE TOQUE EN LA BARRA = BLOQUEAR</string>
+</resources>

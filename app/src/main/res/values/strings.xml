@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StatusForge</string>
+    <string name="xposed_description">StatusForge · by Elkin</string>
+
+    <string name="status_active">ACTIVE</string>
+    <string name="status_inactive">INACTIVE</string>
+
+    <string name="reboot_title">REBOOT OPTIONS</string>
+    <string name="reboot_content">CHOOSE WHETHER TO RESTART ONLY SYSTEMUI (TO APPLY CHANGES) OR THE ENTIRE DEVICE. REQUIRES MAGISK ROOT.</string>
+    <string name="reboot_systemui">RESTART SYSTEMUI</string>
+    <string name="reboot_device">REBOOT DEVICE</string>
+    <string name="cancel">CANCEL</string>
+
+    <string name="toast_restarting_systemui">Restarting SystemUI…</string>
+    <string name="toast_systemui_failed">Could not restart SystemUI (code %1$d). Grant root to StatusForge in Magisk.</string>
+    <string name="toast_restarting_device">Rebooting device…</string>
+    <string name="toast_device_failed">Could not reboot device (code %1$d). Grant root in Magisk.</string>
+    <string name="toast_no_root">No root permission: %1$s</string>
+
+    <string name="clock_size_title">CLOCK SIZE</string>
+    <string name="clock_size_original">ORIGINAL</string>
+    <string name="clock_size_hint">START = ORIGINAL SYSTEM SIZE · 10–22 SP CUSTOM</string>
+
+    <string name="language_title">LANGUAGE</string>
+    <string name="language_auto">AUTO</string>
+    <string name="language_en">EN</string>
+    <string name="language_es">ES</string>
+
+    <string name="opt_hide_statusbar">HIDE STATUS BAR</string>
+    <string name="opt_hide_clock">HIDE STATUS BAR CLOCK</string>
+    <string name="opt_hide_app_icon">HIDE NOTIFICATION ICONS</string>
+    <string name="opt_hide_wifi">HIDE WI-FI</string>
+    <string name="opt_hide_mobile">HIDE MOBILE DATA</string>
+    <string name="opt_hide_battery">HIDE BATTERY</string>
+    <string name="opt_hide_carrier">HIDE CARRIER (QUICK SETTINGS)</string>
+    <string name="opt_hide_privacy_dot">HIDE GREEN DOT</string>
+    <string name="opt_hide_qs_date">HIDE QUICK SETTINGS DATE</string>
+    <string name="opt_hide_qs_clock">HIDE QUICK SETTINGS CLOCK</string>
+    <string name="opt_hide_hotspot">HIDE HOTSPOT</string>
+    <string name="opt_hide_vibrate">HIDE VIBRATE ICON</string>
+    <string name="opt_hide_bluetooth">HIDE BLUETOOTH</string>
+    <string name="opt_hide_vpn">HIDE VPN</string>
+    <string name="opt_hide_airplane">HIDE AIRPLANE MODE</string>
+    <string name="opt_hide_alarm">HIDE ALARM</string>
+    <string name="opt_hide_volume">HIDE VOLUME</string>
+    <string name="opt_hide_mute">HIDE MUTE</string>
+    <string name="opt_hide_data_saver">HIDE DATA SAVER</string>
+    <string name="opt_hide_rotate">HIDE ROTATION LOCK</string>
+    <string name="opt_clock_right">MOVE CLOCK TO RIGHT</string>
+    <string name="opt_bold_time">BOLD CLOCK</string>
+    <string name="opt_show_date">SHOW DAY AND DATE</string>
+    <string name="opt_show_am_pm">SHOW AM / PM</string>
+    <string name="opt_status_lock">DOUBLE-TAP BAR TO LOCK</string>
+</resources>
