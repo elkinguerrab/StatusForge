@@ -57,12 +57,44 @@ class MainHook : IXposedHookLoadPackage {
         if (modernSlots.isNotEmpty())
             h.safe("modern wifi/mobile views") { h.hideModernIcons(modernSlots) }
 
-        if (xsp.getValue("hide_battery")) {
+        val hideBattery = xsp.getValue("hide_battery")
+        val batteryStyle = xsp.getInt("battery_style", 0)
+        val batterySize = xsp.getInt("battery_size", 100)
+        val hideBatPercent = xsp.getValue("hide_battery_percent_sign")
+        val chargingSymbol = xsp.getInt("charging_symbol", 0)
+        if (hideBattery) {
             h.safe("battery (BatteryMeterView)") { h.hideBatteryMeterView() }
             h.safe("battery (compose BatteryViewModel)") { h.hideComposeBattery() }
+        } else if (batteryStyle in 1..5) {
+            h.safe("custom battery style ($batteryStyle, $batterySize%, hide%=$hideBatPercent, sym=$chargingSymbol)") {
+                h.applyBatteryStyle(batteryStyle, batterySize, hideBatPercent, chargingSymbol)
+            }
+        } else {
+            if (batterySize in 60..160 && batterySize != 100) {
+                h.safe("battery size ($batterySize%)") { h.scaleBatteryMeterView(batterySize) }
+            }
+            if (hideBatPercent) {
+                h.safe("hide battery percent sign") { h.hideBatteryPercentSign() }
+            }
+            if (chargingSymbol == 5) {
+                h.safe("hide charge bolt (themed)") { h.hideChargeBoltThemed() }
+                h.safe("hide charge bolt (unified)") { h.hideChargeBoltUnified() }
+            }
         }
         if (xsp.getValue("hide_app_icon"))
             h.safe("hide notification icons") { h.hideNotificationIcons() }
+        else if (xsp.getValue("colored_notif_icons"))
+            h.safe("colored notification icons") { h.coloredNotifIcons() }
+        if (xsp.getValue("hide_silent_label"))
+            h.safe("hide silent section label") { h.hideSilentLabel() }
+        val hideSysUsb = xsp.getValue("hide_sys_usb")
+        val hideSysVector = xsp.getValue("hide_sys_vector")
+        val hideSysBatFull = xsp.getValue("hide_sys_battery_full")
+        val hideSysUpdates = xsp.getValue("hide_sys_updates")
+        if (hideSysUsb || hideSysVector || hideSysBatFull || hideSysUpdates)
+            h.safe("hide selected system notifications") {
+                h.hideSystemNotifications(hideSysUsb, hideSysVector, hideSysBatFull, hideSysUpdates)
+            }
         if (xsp.getValue("hide_statusbar"))
             h.safe("hide statusbar") { h.hideStatusbar() }
         if (xsp.getValue("hide_carrier"))

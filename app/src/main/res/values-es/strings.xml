@@ -27,9 +27,40 @@
     <string name="language_en">EN</string>
     <string name="language_es">ES</string>
 
+    <string name="cat_statusbar">BARRA DE ESTADO</string>
+    <string name="cat_clock">RELOJ</string>
+    <string name="cat_battery">BATERÍA</string>
+    <string name="cat_system_icons">ICONOS DEL SISTEMA</string>
+    <string name="cat_qs_notifs">AJUSTES RÁPIDOS Y NOTIFICACIONES</string>
+
+    <string name="battery_style_title">ESTILO DE BATERÍA</string>
+    <string name="bat_style_default">ORIGINAL</string>
+    <string name="bat_style_circle">CÍRCULO</string>
+    <string name="bat_style_ios">CÁPSULA iOS</string>
+    <string name="bat_style_text">SOLO TEXTO</string>
+    <string name="bat_style_bar">BARRA DELGADA</string>
+    <string name="bat_style_filled">CÍRCULO RELLENO</string>
+    <string name="battery_size_title">TAMAÑO DE BATERÍA</string>
+    <string name="battery_size_original">ORIGINAL</string>
+    <string name="opt_hide_battery_percent_sign">OCULTAR SIGNO DE PORCENTAJE (%)</string>
+    <string name="charging_symbol_title">SÍMBOLO DE CARGA</string>
+    <string name="charging_sym_none">NINGUNO</string>
+
+    <string name="reset_all">RESTABLECER TODO</string>
+    <string name="reset_title">RESTABLECER AJUSTES</string>
+    <string name="reset_content">TODAS LAS OPCIONES VOLVERÁN A SU ESTADO INICIAL (OFF / ORIGINAL). REINICIA SYSTEMUI DESPUÉS PARA APLICAR.</string>
+    <string name="reset_confirm">RESTABLECER</string>
+    <string name="reset_done">Opciones restablecidas</string>
+
     <string name="opt_hide_statusbar">OCULTAR BARRA DE ESTADO</string>
     <string name="opt_hide_clock">OCULTAR RELOJ EN BARRA DE ESTADO</string>
     <string name="opt_hide_app_icon">OCULTAR ICONOS DE NOTIFICACIONES</string>
+    <string name="opt_colored_notif_icons">ICONOS DE NOTIFICACIÓN A COLOR</string>
+    <string name="opt_hide_silent_label">OCULTAR \"SILENCIOSAS\" Y \"X\"</string>
+    <string name="opt_hide_sys_usb">OCULTAR NOTIFICACIONES USB</string>
+    <string name="opt_hide_sys_vector">OCULTAR NOTIFICACIONES DE VECTOR</string>
+    <string name="opt_hide_sys_battery_full">OCULTAR AVISO \"CARGA COMPLETA\"</string>
+    <string name="opt_hide_sys_updates">OCULTAR AVISO DE ACTUALIZACIONES</string>
     <string name="opt_hide_wifi">OCULTAR WIFI</string>
     <string name="opt_hide_mobile">OCULTAR DATOS MÓVILES</string>
     <string name="opt_hide_battery">OCULTAR BATERÍA</string>

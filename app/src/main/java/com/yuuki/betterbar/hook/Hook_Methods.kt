@@ -1,15 +1,26 @@
 package com.yuuki.betterbar.hook
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.os.BatteryManager
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import de.robv.android.xposed.XC_MethodHook
@@ -25,6 +36,10 @@ private const val BATTERY_METER_VIEW = "com.android.systemui.battery.BatteryMete
 private const val BATTERY_VIEW_MODEL = "com.android.systemui.statusbar.pipeline.battery.ui.viewmodel.BatteryViewModel"
 private const val THEMED_BATTERY_DRAWABLE = "com.android.settingslib.graph.ThemedBatteryDrawable"
 private const val NOTIF_ICON_CONTAINER = "com.android.systemui.statusbar.phone.NotificationIconContainer"
+private const val STATUS_BAR_ICON_VIEW = "com.android.systemui.statusbar.StatusBarIconView"
+private const val SECTION_HEADER_VIEW = "com.android.systemui.statusbar.notification.stack.SectionHeaderView"
+private const val NOTIF_COLLECTION = "com.android.systemui.statusbar.notification.collection.NotifCollection"
+private const val CUSTOM_BATTERY_TAG = "statusforge_battery"
 private const val PHONE_STATUS_BAR_VIEW = "com.android.systemui.statusbar.phone.PhoneStatusBarView"
 private const val CLOCK = "com.android.systemui.statusbar.policy.Clock"
 private const val SHADE_CARRIER_GROUP = "com.android.systemui.shade.carrier.ShadeCarrierGroup"
@@ -147,6 +162,111 @@ class Hook_Methods(private val cl: ClassLoader) {
             after { p -> p.result = false })
     }
 
+    /**
+     * Escala el icono nativo de bateria (BatteryMeterView) en la barra de estado.
+     */
+    fun scaleBatteryMeterView(scalePercent: Int) {
+        val scale = (scalePercent.coerceIn(60, 160)) / 100f
+        if (scale == 1f) return
+        val c = XposedHelpers.findClass(BATTERY_METER_VIEW, cl)
+        val apply = after { p ->
+            val v = p.thisObject as View
+            if (!isInStatusBar(v)) return@after
+            if (scale > 1f) {
+                (v.parent as? ViewGroup)?.clipChildren = false
+                (v.parent as? ViewGroup)?.clipToPadding = false
+            }
+            v.scaleX = scale
+            v.scaleY = scale
+        }
+        XposedHelpers.findAndHookMethod(c, "onAttachedToWindow", apply)
+        XposedHelpers.findAndHookMethod(c, "onDarkChanged",
+            ArrayList::class.java, Float::class.javaPrimitiveType, Int::class.javaPrimitiveType, apply)
+        XposedHelpers.findAndHookMethod(c, "onConfigurationChanged",
+            android.content.res.Configuration::class.java, apply)
+    }
+
+    /**
+     * Oculta el signo '%' en el porcentaje del icono nativo de bateria (BatteryMeterView).
+     */
+    fun hideBatteryPercentSign() {
+        val c = XposedHelpers.findClass(BATTERY_METER_VIEW, cl)
+        XposedHelpers.findAndHookMethod(c, "updatePercentText", after { p ->
+            val v = p.thisObject as View
+            if (!isInStatusBar(v)) return@after
+            val tv = try {
+                XposedHelpers.getObjectField(p.thisObject, "mBatteryPercentView") as? TextView
+            } catch (_: Throwable) { null } ?: return@after
+            val cur = tv.text?.toString() ?: return@after
+            if (cur.contains('%')) {
+                tv.text = cur.replace("%", "").trim()
+            }
+        })
+    }
+
+    /**
+     * Reemplaza el icono nativo de bateria por un estilo personalizado dibujado en Canvas
+     * dentro de status_bar_end_side_content (1=Circulo, 2=Capsula iOS, 3=Solo texto,
+     * 4=Barra delgada, 5=Circulo relleno).
+     */
+    fun applyBatteryStyle(
+        style: Int,
+        scalePercent: Int = 100,
+        hidePercent: Boolean = false,
+        chargingSymbol: Int = 0
+    ) {
+        if (style <= 0) return
+        val scale = (if (scalePercent in 60..160) scalePercent else 100) / 100f
+        hideBatteryMeterView()
+        safe("battery (compose hide for custom style)") { hideComposeBattery() }
+
+        val psbv = XposedHelpers.findClass(PHONE_STATUS_BAR_VIEW, cl)
+        val c = XposedHelpers.findClass(CLOCK, cl)
+
+        val attach = after { p ->
+            val root = p.thisObject as ViewGroup
+            root.postDelayed({
+                try {
+                    val res = root.resources
+                    val pkg = "com.android.systemui"
+                    val endId = res.getIdentifier("status_bar_end_side_content", "id", pkg)
+                    val endContainer = (if (endId != 0) root.findViewById<ViewGroup>(endId) else null) ?: return@postDelayed
+                    if (endContainer.findViewWithTag<View>(CUSTOM_BATTERY_TAG) != null) return@postDelayed
+
+                    val clockId = res.getIdentifier("clock", "id", pkg)
+                    val clock = if (clockId != 0) root.findViewById<TextView>(clockId) else null
+                    val density = res.displayMetrics.density
+                    val view = CustomBatteryView(root.context, style, scale, hidePercent, chargingSymbol).apply {
+                        tag = CUSTOM_BATTERY_TAG
+                        setTint(clock?.currentTextColor ?: Color.WHITE)
+                    }
+                    val lp = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        marginStart = (4 * density).toInt()
+                    }
+                    endContainer.addView(view, lp)
+                } catch (t: Throwable) {
+                    XposedBridge.log("StatusForge: applyBatteryStyle error: $t")
+                }
+            }, 150L)
+        }
+
+        XposedHelpers.findAndHookMethod(psbv, "onFinishInflate", attach)
+        XposedHelpers.findAndHookMethod(psbv, "onAttachedToWindow", attach)
+        XposedHelpers.findAndHookMethod(psbv, "onConfigurationChanged", android.content.res.Configuration::class.java, attach)
+
+        XposedHelpers.findAndHookMethod(c, "onDarkChanged",
+            ArrayList::class.java, Float::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            after { p ->
+                val clock = p.thisObject as TextView
+                val bat = clock.rootView?.findViewWithTag<CustomBatteryView>(CUSTOM_BATTERY_TAG) ?: return@after
+                bat.setTint(clock.currentTextColor)
+            })
+    }
+
     /** Rayo de carga en el icono clasico (settingslib ThemedBatteryDrawable). */
     fun hideChargeBoltThemed() {
         XposedHelpers.findAndHookMethod(THEMED_BATTERY_DRAWABLE, cl, "draw",
@@ -201,6 +321,163 @@ class Hook_Methods(private val cl: ClassLoader) {
             })
         XposedHelpers.findAndHookMethod(c, "onDraw", android.graphics.Canvas::class.java,
             before { p -> if (isInStatusBar(p.thisObject as View)) p.result = null })
+    }
+
+    /** Reemplaza las siluetas blancas de notificacion por el icono real a color de cada app. */
+    fun coloredNotifIcons() {
+        val c = XposedHelpers.findClass(STATUS_BAR_ICON_VIEW, cl)
+        val iconCache = java.util.concurrent.ConcurrentHashMap<String, Drawable>()
+
+        fun appPkgOf(sbiv: Any): String? = try {
+            val sbn = XposedHelpers.getObjectField(sbiv, "mNotification") as? StatusBarNotification
+            sbn?.packageName
+        } catch (_: Throwable) { null }
+
+        fun isAod(sbiv: Any): Boolean = try {
+            XposedHelpers.getBooleanField(sbiv, "mInAod")
+        } catch (_: Throwable) { false }
+
+        fun getAppIcon(context: Context, pkg: String): Drawable? {
+            iconCache[pkg]?.let { return it.constantState?.newDrawable()?.mutate() ?: it }
+            return try {
+                val d = context.packageManager.getApplicationIcon(pkg)
+                iconCache[pkg] = d
+                d.constantState?.newDrawable()?.mutate() ?: d
+            } catch (_: Throwable) { null }
+        }
+
+        fun applyColorIcon(sbiv: Any) {
+            val pkg = appPkgOf(sbiv) ?: return
+            if (isAod(sbiv)) return
+            val iv = sbiv as? ImageView ?: return
+            val icon = getAppIcon(iv.context, pkg) ?: return
+            iv.clearColorFilter()
+            iv.imageTintList = null
+            iv.setImageDrawable(icon)
+            iv.scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        fun stripTint(sbiv: Any) {
+            if (appPkgOf(sbiv) == null || isAod(sbiv)) return
+            val iv = sbiv as? ImageView ?: return
+            iv.clearColorFilter()
+            iv.imageTintList = null
+        }
+
+        XposedHelpers.findAndHookMethod(c, "updateDrawable", Boolean::class.javaPrimitiveType, after { p ->
+            applyColorIcon(p.thisObject)
+        })
+        XposedHelpers.findAndHookMethod(c, "updateIconColor", after { p ->
+            stripTint(p.thisObject)
+        })
+        XposedHelpers.findAndHookMethod(c, "setStaticDrawableColor", Int::class.javaPrimitiveType, after { p ->
+            stripTint(p.thisObject)
+        })
+        XposedHelpers.findAndHookMethod(c, "setIconColor", Int::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, after { p ->
+            stripTint(p.thisObject)
+        })
+        XposedHelpers.findAndHookMethod(c, "onDarkChanged",
+            ArrayList::class.java, Float::class.javaPrimitiveType, Int::class.javaPrimitiveType, after { p ->
+                stripTint(p.thisObject)
+            })
+    }
+
+    /** Oculta el encabezado "Silenciosas" junto con el boton X y elimina el espacio vacio. */
+    fun hideSilentLabel() {
+        val c = XposedHelpers.findClass(SECTION_HEADER_VIEW, cl)
+        val hide = after { p ->
+            try {
+                val root = p.thisObject as View
+                (XposedHelpers.getObjectField(root, "mLabelView") as? TextView)?.apply {
+                    text = ""
+                    visibility = View.GONE
+                }
+                (XposedHelpers.getObjectField(root, "mClearAllButton") as? View)?.visibility = View.GONE
+                (XposedHelpers.getObjectField(root, "mSettingButton") as? View)?.visibility = View.GONE
+                root.visibility = View.GONE
+            } catch (_: Throwable) { }
+        }
+        XposedHelpers.findAndHookMethod(c, "onFinishInflate", hide)
+        XposedHelpers.findAndHookMethod(c, "setForegroundColors", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, hide)
+        XposedHelpers.findAndHookMethod(View::class.java, "setVisibility", Int::class.javaPrimitiveType,
+            before { p ->
+                if (p.thisObject.javaClass.name == SECTION_HEADER_VIEW) {
+                    p.args[0] = View.GONE
+                }
+            })
+    }
+
+    /**
+     * Filtra solo las notificaciones persistentes especificas elegidas por el usuario,
+     * sin tocar llamadas, mensajes, correos ni otras notificaciones normales.
+     */
+    fun hideSystemNotifications(
+        hideUsb: Boolean,
+        hideVector: Boolean,
+        hideBatteryFull: Boolean,
+        hideUpdates: Boolean
+    ) {
+        val c = XposedHelpers.findClass(NOTIF_COLLECTION, cl)
+        val rankingCls = XposedHelpers.findClass(
+            "android.service.notification.NotificationListenerService\$Ranking",
+            cl
+        )
+        XposedHelpers.findAndHookMethod(
+            c,
+            "postNotification",
+            rankingCls,
+            StatusBarNotification::class.java,
+            before { p ->
+                val sbn = p.args[1] as? StatusBarNotification ?: return@before
+                val pkg = sbn.packageName
+                if (pkg != "android" && pkg != "com.android.systemui") return@before
+
+                val notif = sbn.notification ?: return@before
+                val channel = notif.channelId?.lowercase(Locale.ROOT).orEmpty()
+                val title = notif.extras?.getCharSequence("android.title")?.toString()?.lowercase(Locale.ROOT).orEmpty()
+                val text = notif.extras?.getCharSequence("android.text")?.toString()?.lowercase(Locale.ROOT).orEmpty()
+                val combined = "$channel $title $text"
+
+                val block = when {
+                    hideUsb && pkg == "android" && (
+                        channel.contains("usb") ||
+                            channel.contains("developer") ||
+                            combined.contains("usb") ||
+                            combined.contains("depuración") ||
+                            combined.contains("debugging") ||
+                            combined.contains("transferencia") ||
+                            combined.contains("file transfer")
+                        ) -> true
+
+                    hideVector && pkg == "android" && (
+                        combined.contains("vector") ||
+                            combined.contains("lsposed") ||
+                            combined.contains("módulo") ||
+                            combined.contains("module") ||
+                            combined.contains("alcance") ||
+                            combined.contains("scope")
+                        ) -> true
+
+                    hideBatteryFull && (pkg == "com.android.systemui" || pkg == "android") && (
+                        channel == "bat" ||
+                            channel == "chr" ||
+                            combined.contains("carga completa") ||
+                            combined.contains("fully charged") ||
+                            combined.contains("battery full")
+                        ) -> true
+
+                    hideUpdates && pkg == "android" && (
+                        channel.contains("update") ||
+                            combined.contains("actualizaciones") ||
+                            combined.contains("system update")
+                        ) -> true
+
+                    else -> false
+                }
+
+                if (block) p.result = null
+            }
+        )
     }
 
     /** Oculta el contenido de la barra de estado (se sigue pudiendo deslizar para bajar el panel). */
@@ -512,5 +789,213 @@ class Hook_Methods(private val cl: ClassLoader) {
                 }
                 detector.onTouchEvent(p.args[0] as MotionEvent)
             })
+    }
+}
+
+/** Icono de bateria personalizado y ligero dibujado directamente sobre Canvas. */
+class CustomBatteryView(
+    context: Context,
+    private val style: Int,
+    scale: Float = 1f,
+    private val hidePercent: Boolean = false,
+    private val chargingSymbol: Int = 0
+) : View(context) {
+    private val density = context.resources.displayMetrics.density
+    private val s = density * scale.coerceIn(0.6f, 1.6f)
+    private var level = 100
+    private var charging = false
+    private var tintColor = Color.WHITE
+    private var registered = false
+
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.style = Paint.Style.FILL
+    }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+    }
+    private val rectF = RectF()
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            updateFromIntent(intent)
+            invalidate()
+        }
+    }
+
+    init {
+        updateFromIntent(
+            try { context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }
+            catch (_: Throwable) { null }
+        )
+    }
+
+    private fun updateFromIntent(intent: Intent?) {
+        intent ?: return
+        val lvl = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+        if (lvl >= 0 && scale > 0) level = (lvl * 100 / scale).coerceIn(0, 100)
+        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+        charging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING
+    }
+
+    fun setTint(color: Int) {
+        if (tintColor != color) {
+            tintColor = color
+            invalidate()
+        }
+    }
+
+    private fun chargingSuffix(): String = when (chargingSymbol) {
+        1 -> "⚡"
+        2 -> "▲"
+        3 -> "•"
+        4 -> "C"
+        5 -> ""
+        else -> "+"
+    }
+
+    private fun accentColor(): Int = when {
+        charging -> Color.parseColor("#2ECC71")
+        level <= 20 -> Color.parseColor("#E74C3C")
+        else -> tintColor
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!registered) {
+            try {
+                context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                registered = true
+            } catch (_: Throwable) { }
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        if (registered) {
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: Throwable) { }
+            registered = false
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val h = MeasureSpec.getSize(heightMeasureSpec).coerceAtLeast((22 * s).toInt())
+        val w = when (style) {
+            1, 5 -> (21 * s).toInt() // Circulo / Circulo relleno
+            2 -> (30 * s).toInt()    // Capsula iOS
+            3 -> {
+                val baseW = if (hidePercent) 24f else 34f
+                val symW = if (charging && chargingSymbol != 5) 6f else 0f
+                ((baseW + symW) * s).toInt()
+            }
+            4 -> {
+                val baseW = if (hidePercent) 39f else 48f
+                val symW = if (charging && chargingSymbol != 5) 6f else 0f
+                ((baseW + symW) * s).toInt()
+            }
+            else -> (24 * s).toInt()
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val accent = accentColor()
+        val dimColor = Color.argb(90, Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor))
+
+        when (style) {
+            1 -> { // Circulo
+                val sw = 2.0f * s
+                val r = (7.8f * s)
+                strokePaint.strokeWidth = sw
+                strokePaint.color = dimColor
+                canvas.drawCircle(cx, cy, r, strokePaint)
+                strokePaint.color = accent
+                rectF.set(cx - r, cy - r, cx + r, cy + r)
+                canvas.drawArc(rectF, -90f, level * 3.6f, false, strokePaint)
+                textPaint.color = tintColor
+                textPaint.textSize = 7.4f * s
+                val ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText("$level", cx, ty, textPaint)
+            }
+            2 -> { // Capsula iOS
+                val bw = 24f * s
+                val bh = 13f * s
+                val bx = (w - bw - 2.5f * s) / 2f
+                val by = cy - bh / 2f
+                val rx = 3.6f * s
+                strokePaint.strokeWidth = 1.3f * s
+                strokePaint.color = Color.argb(170, Color.red(tintColor), Color.green(tintColor), Color.blue(tintColor))
+                rectF.set(bx, by, bx + bw, by + bh)
+                canvas.drawRoundRect(rectF, rx, rx, strokePaint)
+                // Punta derecha
+                fillPaint.color = strokePaint.color
+                rectF.set(bx + bw + 1.2f * s, cy - 2.6f * s, bx + bw + 2.7f * s, cy + 2.6f * s)
+                canvas.drawRoundRect(rectF, 1.2f * s, 1.2f * s, fillPaint)
+                // Relleno
+                val pad = 1.6f * s
+                val fillW = ((bw - pad * 2) * level / 100f).coerceAtLeast(if (level > 0) 2f * s else 0f)
+                fillPaint.color = accent
+                rectF.set(bx + pad, by + pad, bx + pad + fillW, by + bh - pad)
+                canvas.drawRoundRect(rectF, 2.2f * s, 2.2f * s, fillPaint)
+                // Porcentaje contrastado
+                val lightBg = (Color.red(accent) * 0.299 + Color.green(accent) * 0.587 + Color.blue(accent) * 0.114) > 150
+                textPaint.color = if (level >= 45) (if (lightBg) Color.BLACK else Color.WHITE) else tintColor
+                textPaint.textSize = 8.4f * s
+                val ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                val sym = chargingSuffix()
+                canvas.drawText(if (charging) "$level$sym" else "$level", bx + bw / 2f, ty, textPaint)
+            }
+            3 -> { // Solo texto
+                textPaint.color = accent
+                textPaint.textSize = 12f * s
+                val ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                val base = if (hidePercent) "$level" else "$level%"
+                val txt = if (charging) "$base${chargingSuffix()}" else base
+                canvas.drawText(txt, cx, ty, textPaint)
+            }
+            4 -> { // Barra delgada + porcentaje
+                val barW = 20f * s
+                val barH = 4.5f * s
+                val bx = 1f * s
+                val by = cy - barH / 2f
+                fillPaint.color = dimColor
+                rectF.set(bx, by, bx + barW, by + barH)
+                canvas.drawRoundRect(rectF, barH / 2f, barH / 2f, fillPaint)
+                fillPaint.color = accent
+                rectF.set(bx, by, bx + barW * (level / 100f), by + barH)
+                canvas.drawRoundRect(rectF, barH / 2f, barH / 2f, fillPaint)
+                textPaint.color = tintColor
+                textPaint.textSize = 10f * s
+                val ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                val sym = chargingSuffix()
+                val base = if (hidePercent) "$level" else "$level%"
+                val txt = if (charging) "$base$sym" else base
+                val txOffset = (if (hidePercent) 9.5f else 13.5f) + (if (charging && sym.isNotEmpty()) 3f else 0f)
+                canvas.drawText(txt, bx + barW + txOffset * s, ty, textPaint)
+            }
+            5 -> { // Circulo relleno
+                val r = 8.2f * s
+                fillPaint.color = accent
+                canvas.drawCircle(cx, cy, r, fillPaint)
+                val lightBg = (Color.red(accent) * 0.299 + Color.green(accent) * 0.587 + Color.blue(accent) * 0.114) > 150
+                textPaint.color = if (lightBg) Color.BLACK else Color.WHITE
+                textPaint.textSize = 7.8f * s
+                val ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText("$level", cx, ty, textPaint)
+            }
+        }
     }
 }

@@ -27,9 +27,40 @@
     <string name="language_en">EN</string>
     <string name="language_es">ES</string>
 
+    <string name="cat_statusbar">STATUS BAR</string>
+    <string name="cat_clock">CLOCK</string>
+    <string name="cat_battery">BATTERY</string>
+    <string name="cat_system_icons">SYSTEM ICONS</string>
+    <string name="cat_qs_notifs">QUICK SETTINGS &amp; NOTIFICATIONS</string>
+
+    <string name="battery_style_title">BATTERY STYLE</string>
+    <string name="bat_style_default">ORIGINAL</string>
+    <string name="bat_style_circle">CIRCLE</string>
+    <string name="bat_style_ios">IOS PILL</string>
+    <string name="bat_style_text">TEXT ONLY</string>
+    <string name="bat_style_bar">MINIMAL BAR</string>
+    <string name="bat_style_filled">FILLED CIRCLE</string>
+    <string name="battery_size_title">BATTERY SIZE</string>
+    <string name="battery_size_original">ORIGINAL</string>
+    <string name="opt_hide_battery_percent_sign">HIDE PERCENT SIGN (%)</string>
+    <string name="charging_symbol_title">CHARGING SYMBOL</string>
+    <string name="charging_sym_none">NONE</string>
+
+    <string name="reset_all">RESET ALL</string>
+    <string name="reset_title">RESET SETTINGS</string>
+    <string name="reset_content">ALL OPTIONS WILL RETURN TO DEFAULT (OFF / ORIGINAL). RESTART SYSTEMUI AFTERWARDS TO APPLY.</string>
+    <string name="reset_confirm">RESET</string>
+    <string name="reset_done">All options reset to default</string>
+
     <string name="opt_hide_statusbar">HIDE STATUS BAR</string>
     <string name="opt_hide_clock">HIDE STATUS BAR CLOCK</string>
     <string name="opt_hide_app_icon">HIDE NOTIFICATION ICONS</string>
+    <string name="opt_colored_notif_icons">COLORED NOTIFICATION ICONS</string>
+    <string name="opt_hide_silent_label">HIDE \"SILENT\" &amp; \"X\"</string>
+    <string name="opt_hide_sys_usb">HIDE USB NOTIFICATIONS</string>
+    <string name="opt_hide_sys_vector">HIDE VECTOR NOTIFICATIONS</string>
+    <string name="opt_hide_sys_battery_full">HIDE \"BATTERY FULL\" ALERT</string>
+    <string name="opt_hide_sys_updates">HIDE SYSTEM UPDATES ALERT</string>
     <string name="opt_hide_wifi">HIDE WI-FI</string>
     <string name="opt_hide_mobile">HIDE MOBILE DATA</string>
     <string name="opt_hide_battery">HIDE BATTERY</string>
