@@ -1,24 +1,30 @@
 package com.yuuki.betterbar.ui.screens.home
 
 import android.app.LocaleManager
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.LocaleList
 import android.widget.Toast
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Refresh
@@ -30,12 +36,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -127,6 +136,8 @@ fun MainContent(
                 SettingItem("hide_privacy_dot", stringResource(R.string.opt_hide_privacy_dot)),
                 SettingItem("hide_wifi", stringResource(R.string.opt_hide_wifi)),
                 SettingItem("hide_mobile", stringResource(R.string.opt_hide_mobile)),
+                SettingItem("hide_icon_volte", stringResource(R.string.opt_hide_volte)),
+                SettingItem("hide_icon_vowifi", stringResource(R.string.opt_hide_vowifi)),
                 SettingItem("hide_icon_hotspot", stringResource(R.string.opt_hide_hotspot)),
                 SettingItem("hide_icon_vibrate", stringResource(R.string.opt_hide_vibrate)),
                 SettingItem("hide_icon_bluetooth", stringResource(R.string.opt_hide_bluetooth)),
@@ -169,6 +180,10 @@ fun MainContent(
                                 prefs = prefs,
                                 resetVersion = resetVersion
                             )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        CollapsibleSubSection(title = stringResource(R.string.sub_spaces)) {
+                            StatusBarTuningContent(prefs = prefs, resetVersion = resetVersion)
                         }
                     }
                 }
@@ -214,6 +229,11 @@ fun MainContent(
                                 resetVersion = resetVersion
                             )
                         }
+                    }
+                }
+                item {
+                    CollapsibleCard(title = stringResource(R.string.cat_dynamic_island)) {
+                        DynamicIslandContent(prefs = prefs, resetVersion = resetVersion)
                     }
                 }
                 item {
@@ -553,12 +573,175 @@ fun ChargingSymbolContent(prefs: SharedPreferences, resetVersion: Int) {
 }
 
 @Composable
-fun BatterySizeContent(prefs: SharedPreferences, resetVersion: Int) {
-    var sliderVal by remember(resetVersion) {
-        val saved = prefs.getInt("battery_size", 100)
-        mutableStateOf(if (saved in 60..160) saved else 100)
+fun CollapsibleSubSection(
+    title: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "subArrowRotation"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFF6F6F6))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.rotate(arrowRotation)
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.padding(start = 6.dp, end = 6.dp, bottom = 10.dp)) {
+                Divider(
+                    color = Color(0xFFE5E5E5),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+                content()
+            }
+        }
     }
-    val label = if (sliderVal == 100) stringResource(R.string.battery_size_original) else "$sliderVal%"
+}
+
+@Composable
+fun StatusBarTuningContent(prefs: SharedPreferences, resetVersion: Int) {
+    var heightVal by remember(resetVersion) {
+        val saved = prefs.getInt("sb_height", 0)
+        mutableStateOf(if (saved in 24..64) saved else 23)
+    }
+    var sidePadVal by remember(resetVersion) {
+        val saved = prefs.getInt("sb_side_padding", 0)
+        mutableStateOf(if (saved in 1..32) saved else 0)
+    }
+    var iconGapVal by remember(resetVersion) {
+        val saved = prefs.getInt("sb_icon_spacing", 0)
+        mutableStateOf(saved.coerceIn(-20, 20))
+    }
+    var iconsClockGapVal by remember(resetVersion) {
+        val saved = prefs.getInt("sb_icons_clock_gap", 0)
+        mutableStateOf(saved.coerceIn(-20, 20))
+    }
+    var clockBatGapVal by remember(resetVersion) {
+        val saved = prefs.getInt("sb_clock_battery_gap", 0)
+        mutableStateOf(saved.coerceIn(-20, 20))
+    }
+
+    Text(
+        text = stringResource(R.string.sub_dimensions),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF777777),
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 2.dp)
+    )
+    EditableSizeSlider(
+        title = stringResource(R.string.sb_height_title),
+        value = heightVal,
+        minValue = 23,
+        maxValue = 64,
+        displayLabel = if (heightVal <= 23) stringResource(R.string.size_original) else "$heightVal DP",
+        rangeHint = stringResource(R.string.sb_height_range_hint),
+        onValueCommit = { newVal ->
+            heightVal = newVal
+            prefs.putInt("sb_height", if (newVal <= 23) 0 else newVal)
+        }
+    )
+    Divider(color = Color(0xFFE5E5E5), modifier = Modifier.padding(horizontal = 8.dp))
+    EditableSizeSlider(
+        title = stringResource(R.string.sb_side_padding_title),
+        value = sidePadVal,
+        minValue = 0,
+        maxValue = 32,
+        displayLabel = if (sidePadVal <= 0) stringResource(R.string.size_original) else "$sidePadVal DP",
+        rangeHint = stringResource(R.string.sb_side_padding_range_hint),
+        onValueCommit = { newVal ->
+            sidePadVal = newVal
+            prefs.putInt("sb_side_padding", if (newVal <= 0) 0 else newVal)
+        }
+    )
+    Divider(color = Color(0xFFE5E5E5), modifier = Modifier.padding(horizontal = 8.dp))
+    Text(
+        text = stringResource(R.string.sub_spacings),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF777777),
+        modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 2.dp)
+    )
+    EditableSizeSlider(
+        title = stringResource(R.string.sb_icon_spacing_title),
+        value = iconGapVal,
+        minValue = -20,
+        maxValue = 20,
+        displayLabel = if (iconGapVal == 0) stringResource(R.string.size_original) else "$iconGapVal DP",
+        rangeHint = stringResource(R.string.sb_icon_spacing_range_hint),
+        onValueCommit = { newVal ->
+            iconGapVal = newVal
+            prefs.putInt("sb_icon_spacing", newVal)
+        }
+    )
+    Divider(color = Color(0xFFE5E5E5), modifier = Modifier.padding(horizontal = 8.dp))
+    EditableSizeSlider(
+        title = stringResource(R.string.sb_icons_clock_gap_title),
+        value = iconsClockGapVal,
+        minValue = -20,
+        maxValue = 20,
+        displayLabel = "$iconsClockGapVal DP",
+        rangeHint = stringResource(R.string.sb_gap_range_hint),
+        onValueCommit = { newVal ->
+            iconsClockGapVal = newVal
+            prefs.putInt("sb_icons_clock_gap", newVal)
+        }
+    )
+    Divider(color = Color(0xFFE5E5E5), modifier = Modifier.padding(horizontal = 8.dp))
+    EditableSizeSlider(
+        title = stringResource(R.string.sb_clock_battery_gap_title),
+        value = clockBatGapVal,
+        minValue = -20,
+        maxValue = 20,
+        displayLabel = "$clockBatGapVal DP",
+        rangeHint = stringResource(R.string.sb_gap_range_hint),
+        onValueCommit = { newVal ->
+            clockBatGapVal = newVal
+            prefs.putInt("sb_clock_battery_gap", newVal)
+        }
+    )
+}
+
+@Composable
+fun EditableSizeSlider(
+    title: String,
+    value: Int,
+    minValue: Int,
+    maxValue: Int,
+    displayLabel: String,
+    rangeHint: String,
+    onValueCommit: (Int) -> Unit
+) {
+    var sliderVal by remember(value) { mutableStateOf(value.coerceIn(minValue, maxValue)) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var textInput by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
         Row(
@@ -567,78 +750,511 @@ fun BatterySizeContent(prefs: SharedPreferences, resetVersion: Int) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = stringResource(R.string.battery_size_title),
+                text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.Black
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFFF5D5B8))
+                    .clickable {
+                        textInput = sliderVal.toString()
+                        showEditDialog = true
+                    }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = displayLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
-        Slider(
-            value = sliderVal.toFloat(),
-            onValueChange = { raw ->
-                sliderVal = Math.round(raw).coerceIn(60, 160)
-            },
-            onValueChangeFinished = {
-                prefs.putInt("battery_size", sliderVal)
-            },
-            valueRange = 60f..160f,
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = Color(0xFFE6D5C6)
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val canDec = sliderVal > minValue
+            val canInc = sliderVal < maxValue
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (canDec) Color(0xFFF5D5B8) else Color(0xFFEEEEEE))
+                    .clickable(enabled = canDec) {
+                        val next = (sliderVal - 1).coerceIn(minValue, maxValue)
+                        sliderVal = next
+                        onValueCommit(next)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "−",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (canDec) Color.Black else Color.Gray
+                )
+            }
+            Slider(
+                value = sliderVal.toFloat(),
+                onValueChange = { raw ->
+                    sliderVal = Math.round(raw).coerceIn(minValue, maxValue)
+                },
+                onValueChangeFinished = {
+                    onValueCommit(sliderVal)
+                },
+                valueRange = minValue.toFloat()..maxValue.toFloat(),
+                modifier = Modifier.weight(1f),
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = Color(0xFFE6D5C6)
+                )
             )
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (canInc) Color(0xFFF5D5B8) else Color(0xFFEEEEEE))
+                    .clickable(enabled = canInc) {
+                        val next = (sliderVal + 1).coerceIn(minValue, maxValue)
+                        sliderVal = next
+                        onValueCommit(next)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "+",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (canInc) Color.Black else Color.Gray
+                )
+            }
+        }
+    }
+
+    if (showEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = title,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = rangeHint,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.DarkGray
+                    )
+                    OutlinedTextField(
+                        value = textInput,
+                        onValueChange = { raw ->
+                            val cleaned = buildString {
+                                raw.forEachIndexed { idx, ch ->
+                                    if (ch.isDigit() || (ch == '-' && idx == 0 && minValue < 0)) append(ch)
+                                }
+                            }
+                            textInput = cleaned.take(4)
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (minValue < 0) KeyboardType.Text else KeyboardType.Number
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = textInput.toIntOrNull()
+                        if (parsed != null) {
+                            val clamped = parsed.coerceIn(minValue, maxValue)
+                            sliderVal = clamped
+                            onValueCommit(clamped)
+                        }
+                        showEditDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Text(stringResource(R.string.size_edit_ok), color = Color.White)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { showEditDialog = false },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFF5D5B8)
+                    )
+                ) {
+                    Text(stringResource(R.string.cancel), color = Color.Black)
+                }
+            }
         )
     }
 }
 
 @Composable
-fun ClockSizeContent(prefs: SharedPreferences, resetVersion: Int) {
-    var sliderVal by remember(resetVersion) {
-        val saved = prefs.getInt("clock_size", 0)
-        mutableStateOf(if (saved in 10..22) saved else 9)
-    }
-    val label = if (sliderVal <= 9) stringResource(R.string.clock_size_original) else "$sliderVal SP"
+fun DynamicIslandContent(prefs: SharedPreferences, resetVersion: Int) {
+    SettingRow(
+        key = "di_hide_island",
+        displayText = stringResource(R.string.opt_di_hide_island),
+        prefs = prefs,
+        resetVersion = resetVersion
+    )
+    SettingRow(
+        key = "di_disable_swipe",
+        displayText = stringResource(R.string.opt_di_disable_swipe),
+        prefs = prefs,
+        resetVersion = resetVersion
+    )
+    SettingRow(
+        key = "di_hide_heads_up",
+        displayText = stringResource(R.string.opt_di_hide_heads_up),
+        prefs = prefs,
+        resetVersion = resetVersion
+    )
 
-    Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
+    Spacer(modifier = Modifier.height(6.dp))
+    Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
+
+    var timeoutSec by remember(resetVersion) {
+        val saved = prefs.getInt("di_expand_timeout_sec", 0)
+        mutableStateOf(if (saved in 1..30) saved else 0)
+    }
+    val timeoutLabel = if (timeoutSec <= 0) stringResource(R.string.size_original) else "${timeoutSec} s"
+
+    EditableSizeSlider(
+        title = stringResource(R.string.di_expand_timeout_title),
+        value = timeoutSec,
+        minValue = 0,
+        maxValue = 30,
+        displayLabel = timeoutLabel,
+        rangeHint = stringResource(R.string.di_expand_timeout_range_hint),
+        onValueCommit = { newVal ->
+            timeoutSec = newVal
+            prefs.putInt("di_expand_timeout_sec", newVal)
+        }
+    )
+
+    Spacer(modifier = Modifier.height(6.dp))
+    Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
+
+    DynamicIslandAppsPicker(prefs = prefs, resetVersion = resetVersion)
+
+    Spacer(modifier = Modifier.height(6.dp))
+    Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
+
+    var chipMode by remember(resetVersion) {
+        val saved = prefs.getInt("di_chip_text_mode", 0)
+        mutableStateOf(if (saved in 0..2) saved else 0)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.di_chip_text_title),
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.Black
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        val modes = listOf(
+            0 to stringResource(R.string.di_chip_text_time),
+            1 to stringResource(R.string.di_chip_text_contact),
+            2 to stringResource(R.string.di_chip_text_app)
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            modes.forEach { (value, label) ->
+                val selected = chipMode == value
+                Button(
+                    onClick = {
+                        chipMode = value
+                        prefs.putInt("di_chip_text_mode", value)
+                    },
+                    modifier = Modifier.weight(1f).height(34.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (selected) MaterialTheme.colorScheme.primary else Color(0xFFF5D5B8)
+                    )
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) Color.White else Color.Black,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class InstalledAppEntry(
+    val packageName: String,
+    val label: String,
+    val icon: ImageBitmap?
+)
+
+@Composable
+private fun DynamicIslandAppsPicker(prefs: SharedPreferences, resetVersion: Int) {
+    val context = LocalContext.current
+    var showDialog by remember { mutableStateOf(false) }
+    var selectedPkgs by remember(resetVersion) {
+        val raw = prefs.getString("di_allowed_pkgs", "") ?: ""
+        mutableStateOf(
+            raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        )
+    }
+
+    fun saveSelection(newSet: Set<String>) {
+        selectedPkgs = newSet
+        prefs.edit().putString("di_allowed_pkgs", newSet.sorted().joinToString(",")).apply()
+    }
+
+    val summaryText = if (selectedPkgs.isEmpty()) {
+        stringResource(R.string.di_apps_none)
+    } else {
+        stringResource(R.string.di_apps_count, selectedPkgs.size)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showDialog = true }
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
-                text = stringResource(R.string.clock_size_title),
+                text = stringResource(R.string.di_apps_title),
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.Black
             )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
+                text = summaryText,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
         }
-        Slider(
-            value = sliderVal.toFloat(),
-            onValueChange = { raw ->
-                sliderVal = Math.round(raw).coerceIn(9, 22)
-            },
-            onValueChangeFinished = {
-                val toSave = if (sliderVal <= 9) 0 else sliderVal
-                prefs.putInt("clock_size", toSave)
-            },
-            valueRange = 9f..22f,
-            colors = SliderDefaults.colors(
-                thumbColor = MaterialTheme.colorScheme.primary,
-                activeTrackColor = MaterialTheme.colorScheme.primary,
-                inactiveTrackColor = Color(0xFFE6D5C6)
+        Button(
+            onClick = { showDialog = true },
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5D5B8))
+        ) {
+            Text(
+                text = stringResource(R.string.di_apps_choose),
+                color = Color.Black,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
             )
+        }
+    }
+
+    if (showDialog) {
+        var searchQuery by remember { mutableStateOf("") }
+        val installedApps = remember {
+            val pm = context.packageManager
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
+            resolved
+                .map { it.activityInfo.packageName }
+                .distinct()
+                .filter { it != context.packageName }
+                .map { pkg ->
+                    val appInfo = try { pm.getApplicationInfo(pkg, 0) } catch (_: Throwable) { null }
+                    val label = appInfo?.let { pm.getApplicationLabel(it)?.toString() } ?: pkg
+                    val iconBmp = try {
+                        appInfo?.let { pm.getApplicationIcon(it).toBitmap(72, 72).asImageBitmap() }
+                    } catch (_: Throwable) { null }
+                    InstalledAppEntry(pkg, label, iconBmp)
+                }
+                .sortedWith(compareByDescending<InstalledAppEntry> { it.packageName in selectedPkgs }.thenBy { it.label.lowercase() })
+        }
+
+        val filtered = remember(searchQuery, installedApps) {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) installedApps
+            else installedApps.filter {
+                it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            containerColor = Color.White,
+            title = {
+                Text(
+                    text = stringResource(R.string.di_apps_title),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text(stringResource(R.string.di_apps_search), fontSize = 13.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        items(filtered, key = { it.packageName }) { entry ->
+                            val isChecked = entry.packageName in selectedPkgs
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        val next = if (isChecked) selectedPkgs - entry.packageName
+                                                   else selectedPkgs + entry.packageName
+                                        saveSelection(next)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (entry.icon != null) {
+                                    Image(
+                                        bitmap = entry.icon,
+                                        contentDescription = entry.label,
+                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFFEEEEEE))
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                                ) {
+                                    Text(
+                                        text = entry.label,
+                                        color = Color.Black,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = entry.packageName,
+                                        color = Color.Gray,
+                                        fontSize = 10.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = { checked ->
+                                        val next = if (checked) selectedPkgs + entry.packageName
+                                                   else selectedPkgs - entry.packageName
+                                        saveSelection(next)
+                                    },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = MaterialTheme.colorScheme.primary
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                ) {
+                    Text(stringResource(R.string.di_apps_done), color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                Button(
+                    onClick = { saveSelection(emptySet()) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF5D5B8))
+                ) {
+                    Text(stringResource(R.string.di_apps_clear), color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            }
         )
     }
+}
+
+@Composable
+fun BatterySizeContent(prefs: SharedPreferences, resetVersion: Int) {
+    var currentVal by remember(resetVersion) {
+        val saved = prefs.getInt("battery_size", 100)
+        mutableStateOf(if (saved in 60..160) saved else 100)
+    }
+    val label = if (currentVal == 100) stringResource(R.string.battery_size_original) else "$currentVal%"
+
+    EditableSizeSlider(
+        title = stringResource(R.string.battery_size_title),
+        value = currentVal,
+        minValue = 60,
+        maxValue = 160,
+        displayLabel = label,
+        rangeHint = stringResource(R.string.battery_size_range_hint),
+        onValueCommit = { newVal ->
+            currentVal = newVal
+            prefs.putInt("battery_size", newVal)
+        }
+    )
+}
+
+@Composable
+fun ClockSizeContent(prefs: SharedPreferences, resetVersion: Int) {
+    var currentVal by remember(resetVersion) {
+        val saved = prefs.getInt("clock_size", 0)
+        mutableStateOf(if (saved in 10..22) saved else 9)
+    }
+    val label = if (currentVal <= 9) stringResource(R.string.clock_size_original) else "$currentVal SP"
+
+    EditableSizeSlider(
+        title = stringResource(R.string.clock_size_title),
+        value = currentVal,
+        minValue = 9,
+        maxValue = 22,
+        displayLabel = label,
+        rangeHint = stringResource(R.string.clock_size_range_hint),
+        onValueCommit = { newVal ->
+            currentVal = newVal
+            val toSave = if (newVal <= 9) 0 else newVal
+            prefs.putInt("clock_size", toSave)
+        }
+    )
 }
 
 @Composable

@@ -24,6 +24,12 @@ class XPSharedPreferences {
         default
     }
 
+    fun getString(key: String, default: String = ""): String = try {
+        prefs.getString(key, default) ?: default
+    } catch (_: Throwable) {
+        default
+    }
+
     fun dump(): String = try {
         prefs.all.filterValues { it == true }.keys.joinToString(",")
     } catch (t: Throwable) {

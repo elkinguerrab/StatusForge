@@ -31,6 +31,7 @@
     <string name="cat_clock">CLOCK</string>
     <string name="cat_battery">BATTERY</string>
     <string name="cat_system_icons">SYSTEM ICONS</string>
+    <string name="cat_dynamic_island">DYNAMIC ISLAND</string>
     <string name="cat_qs_notifs">QUICK SETTINGS &amp; NOTIFICATIONS</string>
 
     <string name="battery_style_title">BATTERY STYLE</string>
@@ -42,6 +43,38 @@
     <string name="bat_style_filled">FILLED CIRCLE</string>
     <string name="battery_size_title">BATTERY SIZE</string>
     <string name="battery_size_original">ORIGINAL</string>
+    <string name="battery_size_range_hint">Enter a value between 60 and 160 (100 = ORIGINAL).</string>
+    <string name="opt_di_disable_swipe">DISABLE HORIZONTAL SWIPE</string>
+    <string name="opt_di_hide_heads_up">HIDE DUPLICATE HEADS-UP BANNER</string>
+    <string name="opt_di_hide_island">DISABLE DYNAMIC ISLAND</string>
+    <string name="di_expand_timeout_title">EXPANDED CARD DURATION</string>
+    <string name="di_expand_timeout_range_hint">Enter 1 to 30 seconds (0 = ORIGINAL, 5 s default).</string>
+    <string name="di_apps_title">APPS FOR DYNAMIC ISLAND</string>
+    <string name="di_apps_none">NONE</string>
+    <string name="di_apps_count">%1$d SELECTED</string>
+    <string name="di_apps_choose">CHOOSE</string>
+    <string name="di_apps_search">Search apps…</string>
+    <string name="di_apps_clear">CLEAR</string>
+    <string name="di_apps_done">DONE</string>
+    <string name="di_chip_text_title">CAPSULE TEXT</string>
+    <string name="di_chip_text_time">TIME (0s)</string>
+    <string name="di_chip_text_contact">CONTACT</string>
+    <string name="di_chip_text_app">APP</string>
+    <string name="clock_size_range_hint">Enter a value between 10 and 22 SP (9 = ORIGINAL).</string>
+    <string name="size_edit_ok">APPLY</string>
+    <string name="size_original">ORIGINAL</string>
+    <string name="sub_spaces">SPACES</string>
+    <string name="sub_dimensions">DIMENSIONS</string>
+    <string name="sub_spacings">SPACING</string>
+    <string name="sb_height_title">STATUS BAR HEIGHT</string>
+    <string name="sb_height_range_hint">Enter a value between 24 and 64 DP (23 = ORIGINAL).</string>
+    <string name="sb_side_padding_title">SIDE MARGINS</string>
+    <string name="sb_side_padding_range_hint">Enter a value between 1 and 32 DP (0 = ORIGINAL).</string>
+    <string name="sb_icon_spacing_title">ICON SPACING</string>
+    <string name="sb_icon_spacing_range_hint">Enter -20 to 20 DP (negative = closer, 0 = ORIGINAL).</string>
+    <string name="sb_icons_clock_gap_title">SPACE: ICONS ↔ CLOCK</string>
+    <string name="sb_clock_battery_gap_title">SPACE: CLOCK ↔ BATTERY</string>
+    <string name="sb_gap_range_hint">Enter -20 to 20 DP (negative = closer, positive = wider).</string>
     <string name="opt_hide_battery_percent_sign">HIDE PERCENT SIGN (%)</string>
     <string name="charging_symbol_title">CHARGING SYMBOL</string>
     <string name="charging_sym_none">NONE</string>
@@ -63,6 +96,8 @@
     <string name="opt_hide_sys_updates">HIDE SYSTEM UPDATES ALERT</string>
     <string name="opt_hide_wifi">HIDE WI-FI</string>
     <string name="opt_hide_mobile">HIDE MOBILE DATA</string>
+    <string name="opt_hide_volte">HIDE VoLTE</string>
+    <string name="opt_hide_vowifi">HIDE VoWiFi</string>
     <string name="opt_hide_battery">HIDE BATTERY</string>
     <string name="opt_hide_carrier">HIDE CARRIER (QUICK SETTINGS)</string>
     <string name="opt_hide_privacy_dot">HIDE GREEN DOT</string>

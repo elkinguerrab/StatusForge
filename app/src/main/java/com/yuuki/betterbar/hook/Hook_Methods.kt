@@ -143,6 +143,414 @@ class Hook_Methods(private val cl: ClassLoader) {
             after { p -> if (slotOf(p.thisObject) in slots) p.result = false })
     }
 
+    /**
+     * Motorola Android 17: oculta unicamente el icono visual de VoLTE/VoNR y/o VoWiFi
+     * gestionado por ImsIconController/HDIconController, sin afectar llamadas ni registro IMS.
+     */
+    fun hideImsIcons(hideVolte: Boolean, hideVowifi: Boolean) {
+        if (!hideVolte && !hideVowifi) return
+        val imsClass = XposedHelpers.findClass(
+            "com.android.systemui.statusbar.connectivity.ImsIconController", cl
+        )
+
+        fun shouldHideType(typeName: String): Boolean {
+            val upper = typeName.uppercase(Locale.ROOT)
+            return when {
+                hideVolte && (upper.contains("VOLTE") || upper.contains("VONR") || upper.contains("HD")) -> true
+                hideVowifi && (upper.contains("VOWIFI") || upper.contains("WFC") || upper.contains("WIFI")) -> true
+                else -> false
+            }
+        }
+
+        fun currentImsTypes(controller: Any): List<String> {
+            val result = mutableListOf<String>()
+            val sparse = try {
+                XposedHelpers.getObjectField(controller, "mImsStateController") as? android.util.SparseArray<*>
+            } catch (_: Throwable) { null } ?: return result
+            for (i in 0 until sparse.size()) {
+                val sc = sparse.valueAt(i) ?: continue
+                val state = try { XposedHelpers.getObjectField(sc, "mImsState") } catch (_: Throwable) { null } ?: continue
+                val type = try { XposedHelpers.getObjectField(state, "mImsType") } catch (_: Throwable) { null } ?: continue
+                result += type.toString()
+            }
+            return result
+        }
+
+        fun hideSlot(controller: Any) {
+            val iconCtrl = try { XposedHelpers.getObjectField(controller, "mIconController") } catch (_: Throwable) { null } ?: return
+            val slot = try { XposedHelpers.getObjectField(controller, "mSlotIMS") as? String } catch (_: Throwable) { null } ?: return
+            try {
+                XposedHelpers.callMethod(iconCtrl, "setIconVisibility", slot, false)
+            } catch (_: Throwable) {}
+        }
+
+        XposedHelpers.findAndHookMethod(imsClass, "updateImsIcon", before { p ->
+            if (hideVolte && hideVowifi) {
+                hideSlot(p.thisObject)
+                p.result = null
+                return@before
+            }
+            val types = currentImsTypes(p.thisObject)
+            if (types.isNotEmpty() && types.any { shouldHideType(it) }) {
+                val allHidden = types.all {
+                    val u = it.uppercase(Locale.ROOT)
+                    u.contains("INVALID") || shouldHideType(it)
+                }
+                if (allHidden) {
+                    hideSlot(p.thisObject)
+                    p.result = null
+                }
+            }
+        })
+    }
+
+    /**
+     * Desactiva por completo la Isla Dinamica nativa de Motorola (LiveContent):
+     * oculta LiveContentContainerView, LiveContentExpandWindowView y LiveContentLockscreenHost,
+     * y evita que LiveContentRepository expanda tarjetas.
+     */
+    fun hideLiveContentIsland() {
+        val viewNames = setOf(
+            "com.motorola.systemui.notification.livecontent.ui.view.LiveContentContainerView",
+            "com.motorola.systemui.notification.livecontent.ui.view.LiveContentExpandWindowView",
+            "com.motorola.systemui.notification.livecontent.ui.view.LiveContentLockscreenHost"
+        )
+        for (clsName in viewNames) {
+            safe("hide livecontent ($clsName)") {
+                val c = XposedHelpers.findClass(clsName, cl)
+                val hide = after { p ->
+                    val v = p.thisObject as? View ?: return@after
+                    if (v.visibility != View.GONE) v.visibility = View.GONE
+                    v.alpha = 0f
+                }
+                XposedBridge.hookAllMethods(c, "onFinishInflate", hide)
+                XposedBridge.hookAllMethods(c, "onAttachedToWindow", hide)
+            }
+        }
+        XposedHelpers.findAndHookMethod(
+            View::class.java, "setVisibility", Int::class.javaPrimitiveType,
+            before { p ->
+                val v = p.thisObject as? View ?: return@before
+                if (v.javaClass.name in viewNames && p.args[0] != View.GONE) {
+                    p.args[0] = View.GONE
+                }
+            }
+        )
+        safe("block livecontent expand") {
+            val repoCls = XposedHelpers.findClass(
+                "com.motorola.systemui.notification.livecontent.repository.LiveContentRepository", cl
+            )
+            XposedBridge.hookAllMethods(repoCls, "updateExpandItem", before { p ->
+                p.args[0] = null
+            })
+            XposedBridge.hookAllMethods(repoCls, "scheduleHideExpandLiveContent", before { p ->
+                p.result = null
+            })
+        }
+        XposedBridge.log("BetterBar: Isla Dinamica nativa desactivada")
+    }
+
+    /**
+     * Desactiva el deslizamiento horizontal en la tarjeta expandida
+     * de la Isla Dinamica de Motorola (LiveContentSwipeHelper$touchListener$1.onTouch).
+     */
+    fun disableLiveContentSwipe() {
+        val touchCls = XposedHelpers.findClass(
+            "com.motorola.systemui.notification.livecontent.ui.binder.LiveContentSwipeHelper\$touchListener\$1", cl
+        )
+        XposedBridge.hookAllMethods(touchCls, "onTouch", before { p ->
+            p.result = false
+        })
+        XposedBridge.log("BetterBar: LiveContentSwipeHelper horizontal swipe desactivado")
+    }
+
+    /**
+     * Cambia el tiempo de visualizacion de la tarjeta expandida de la Isla Dinamica
+     * (por defecto 5000ms en LiveContentRepository$scheduleHideExpandLiveContent$1).
+     */
+    fun tuneLiveContentExpandTimeout(seconds: Int) {
+        if (seconds !in 1..30) return
+        val delayMs = seconds * 1000L
+        val repoCls = XposedHelpers.findClass(
+            "com.motorola.systemui.notification.livecontent.repository.LiveContentRepository", cl
+        )
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val pending = java.util.WeakHashMap<Any, Runnable>()
+
+        fun cancelPending(repo: Any) {
+            pending.remove(repo)?.let { mainHandler.removeCallbacks(it) }
+            try {
+                val job = XposedHelpers.getObjectField(repo, "hideExpandLiveContent")
+                if (job != null) {
+                    XposedHelpers.callMethod(job, "cancel", null as Any?)
+                    XposedHelpers.setObjectField(repo, "hideExpandLiveContent", null)
+                }
+            } catch (_: Throwable) {}
+        }
+
+        XposedBridge.hookAllMethods(repoCls, "scheduleHideExpandLiveContent", before { p ->
+            val repo = p.thisObject
+            cancelPending(repo)
+            val r = Runnable {
+                pending.remove(repo)
+                try {
+                    XposedHelpers.callMethod(repo, "updateExpandItem", null as Any?)
+                } catch (t: Throwable) {
+                    XposedBridge.log("BetterBar: expand timeout error: $t")
+                }
+            }
+            pending[repo] = r
+            mainHandler.postDelayed(r, delayMs)
+            p.result = null
+        })
+
+        XposedBridge.hookAllMethods(repoCls, "hideExpand", before { p ->
+            pending.remove(p.thisObject)?.let { mainHandler.removeCallbacks(it) }
+        })
+
+        XposedBridge.log("BetterBar: LiveContent expand timeout activo (${seconds}s)")
+    }
+
+    /**
+     * Permite que las notificaciones de los paquetes seleccionados aparezcan en
+     * la Isla Dinamica nativa de Motorola.
+     * Rastrea los objetos Notification de esos paquetes desde NotifCollection y
+     * LiveContentUtils.isLiveContent(NotificationEntry) para responder true en
+     * isLiveContent(Notification), Notification.isMotoLiveContent() y isPromotedOngoing().
+     *
+     * chipTextMode:
+     *   0 = original de Motorola (Timer "0s")
+     *   1 = nombre del contacto / titulo de la notificacion
+     *   2 = nombre de la app (ej. "WhatsApp")
+     * Reemplaza ChipContent.content por OngoingActivityChipModel$Content$Text(txt)
+     * para cambiar el "0s" directamente en la capsula Compose.
+     */
+    fun enableLiveContentForPackages(packages: Set<String>, chipTextMode: Int = 0, hideHeadsUp: Boolean = false) {
+        if (packages.isEmpty()) return
+        val allowedNotifs = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+        )
+        val keyToChipText = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val loggedPkgs = mutableSetOf<String>()
+
+        fun trimChip(raw: String, maxLen: Int = 7): String {
+            val clean = raw.replace('\n', ' ').trim().removePrefix("@").trim()
+            return if (clean.length > maxLen) clean.substring(0, maxLen - 1).trimEnd() + "…" else clean
+        }
+
+        fun appLabelForPkg(pkg: String): String {
+            return try {
+                val ctx = android.app.AndroidAppHelper.currentApplication() ?: return pkg.substringAfterLast('.')
+                val pm = ctx.packageManager
+                val ai = pm.getApplicationInfo(pkg, 0)
+                pm.getApplicationLabel(ai).toString()
+            } catch (_: Throwable) {
+                pkg.substringAfterLast('.')
+            }
+        }
+
+        fun chipTextFor(sbn: StatusBarNotification): String? {
+            if (chipTextMode == 0) return null
+            if (chipTextMode == 2) return trimChip(appLabelForPkg(sbn.packageName))
+            val extras = sbn.notification?.extras
+            val title = extras?.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString()?.trim()
+            val candidate = if (!title.isNullOrEmpty()) title else appLabelForPkg(sbn.packageName)
+            return trimChip(candidate)
+        }
+
+        fun trackSbn(sbn: StatusBarNotification?) {
+            if (sbn == null) return
+            val pkg = sbn.packageName ?: return
+            if (pkg in packages) {
+                sbn.notification?.let { allowedNotifs.add(it) }
+                if (chipTextMode in 1..2) {
+                    chipTextFor(sbn)?.let { txt ->
+                        if (sbn.key != null) keyToChipText[sbn.key] = txt
+                    }
+                }
+                if (loggedPkgs.add(pkg)) {
+                    XposedBridge.log("BetterBar: LiveContent rastreando '$pkg'")
+                }
+            }
+        }
+
+        // 1) Marcar notificaciones al entrar en NotifCollection
+        safe("livecontent track (NotifCollection)") {
+            val ncCls = XposedHelpers.findClass(NOTIF_COLLECTION, cl)
+            XposedBridge.hookAllMethods(ncCls, "onNotificationPosted", before { p ->
+                val sbn = p.args.getOrNull(0) as? StatusBarNotification
+                trackSbn(sbn)
+            })
+        }
+
+        // 2) LiveContentUtils.isLiveContent(NotificationEntry) y (Notification)
+        val utilsCls = XposedHelpers.findClass(
+            "com.motorola.systemui.notification.livecontent.LiveContentUtils", cl
+        )
+        val entryCls = XposedHelpers.findClass(
+            "com.android.systemui.statusbar.notification.collection.NotificationEntry", cl
+        )
+        XposedHelpers.findAndHookMethod(
+            utilsCls, "isLiveContent", entryCls,
+            after { p ->
+                val entry = p.args[0] ?: return@after
+                val sbn = try {
+                    XposedHelpers.getObjectField(entry, "mSbn") as? StatusBarNotification
+                } catch (_: Throwable) { null } ?: return@after
+                val pkg = sbn.packageName ?: return@after
+                if (pkg in packages) {
+                    trackSbn(sbn)
+                    p.result = true
+                }
+            }
+        )
+        XposedHelpers.findAndHookMethod(
+            utilsCls, "isLiveContent", android.app.Notification::class.java,
+            after { p ->
+                if (p.result == true) return@after
+                val n = p.args[0] ?: return@after
+                if (allowedNotifs.contains(n)) {
+                    p.result = true
+                }
+            }
+        )
+
+        // 3) Reemplazar OngoingActivityChipModel$Content$Timer ("0s") por $Text en la capsula Compose.
+        // Kotlin/R8 construye ChipContent con <init>() vacio y asigna campos con iput-object despues,
+        // por eso enganchamos el renderizado en LiveContentChipViewsKt (StandardEndChipContent y lambdas).
+        if (chipTextMode in 1..2) {
+            safe("livecontent chip content (mode=$chipTextMode)") {
+                val chipCls = XposedHelpers.findClass(
+                    "com.motorola.systemui.notification.livecontent.domain.model.ChipContent", cl
+                )
+                val textContentCls = XposedHelpers.findClass(
+                    "com.android.systemui.statusbar.chips.ui.model.OngoingActivityChipModel\$Content\$Text", cl
+                )
+                val timerContentCls = XposedHelpers.findClass(
+                    "com.android.systemui.statusbar.chips.ui.model.OngoingActivityChipModel\$Content\$Timer", cl
+                )
+                val chipViewsCls = XposedHelpers.findClass(
+                    "com.motorola.systemui.notification.livecontent.ui.compose.LiveContentChipViewsKt", cl
+                )
+                val timerToText = java.util.Collections.synchronizedMap(
+                    java.util.WeakHashMap<Any, String>()
+                )
+                var loggedChip = false
+
+                fun resolveChipText(chip: Any): String? {
+                    val key = try { XposedHelpers.getObjectField(chip, "key") as? String } catch (_: Throwable) { null } ?: return null
+                    val matchedPkg = packages.firstOrNull { key.contains("|$it|") }
+                    return keyToChipText[key] ?: (if (matchedPkg != null) trimChip(appLabelForPkg(matchedPkg)) else null)
+                }
+
+                fun replaceChipContent(chip: Any, src: String) {
+                    val txt = resolveChipText(chip) ?: return
+                    val curContent = try { XposedHelpers.getObjectField(chip, "content") } catch (_: Throwable) { null } ?: return
+                    if (curContent.javaClass.name == textContentCls.name) return
+                    try {
+                        val newContent = XposedHelpers.newInstance(textContentCls, txt)
+                        timerToText[curContent] = txt
+                        XposedHelpers.setObjectField(chip, "content", newContent)
+                        if (!loggedChip) {
+                            loggedChip = true
+                            XposedBridge.log("BetterBar: ChipContent [$src] -> '$txt' (antes=${curContent.javaClass.simpleName})")
+                        }
+                    } catch (t: Throwable) {
+                        XposedBridge.log("BetterBar: ChipContent error: $t")
+                    }
+                }
+
+                // A) Enganchar StandardEndChipContent(Content, ColorsModel, ...)
+                XposedBridge.hookAllMethods(chipViewsCls, "StandardEndChipContent", before { p ->
+                    val content = p.args.getOrNull(0) ?: return@before
+                    val mapped = timerToText[content]
+                    if (mapped != null) {
+                        try {
+                            p.args[0] = XposedHelpers.newInstance(textContentCls, mapped)
+                        } catch (_: Throwable) {}
+                    } else if (content.javaClass.name == timerContentCls.name) {
+                        // Fallback si ChipContent no fue interceptado antes: solo si hay texto activo en nuestros paquetes
+                        val active = keyToChipText.values.lastOrNull()
+                        if (!active.isNullOrEmpty()) {
+                            try {
+                                p.args[0] = XposedHelpers.newInstance(textContentCls, active)
+                                if (!loggedChip) {
+                                    loggedChip = true
+                                    XposedBridge.log("BetterBar: StandardEndChipContent fallback -> '$active'")
+                                }
+                            } catch (_: Throwable) {}
+                        }
+                    }
+                })
+
+                // B) Enganchar lambdas de LiveContentChipViewsKt y ChipContent.toString/equals que reciben ChipContent
+                for (m in chipViewsCls.declaredMethods) {
+                    if (m.parameterTypes.any { it.name == chipCls.name }) {
+                        XposedBridge.hookMethod(m, before { p ->
+                            for (a in p.args) {
+                                if (a != null && a.javaClass.name == chipCls.name) {
+                                    replaceChipContent(a, m.name)
+                                }
+                            }
+                        })
+                    }
+                }
+                for (idx in 0..8) {
+                    val lCls = XposedHelpers.findClassIfExists(
+                        "com.motorola.systemui.notification.livecontent.ui.compose.LiveContentChipViewsKt\$\$ExternalSyntheticLambda$idx", cl
+                    ) ?: continue
+                    XposedBridge.hookAllMethods(lCls, "invoke", before { p ->
+                        val thiz = p.thisObject
+                        for (f in thiz.javaClass.declaredFields) {
+                            if (f.type.name == chipCls.name) {
+                                f.isAccessible = true
+                                val chip = f.get(thiz)
+                                if (chip != null) replaceChipContent(chip, "Lambda$idx")
+                            }
+                        }
+                    })
+                }
+            }
+        }
+
+        // 4) Notification.isMotoLiveContent() y Notification.isPromotedOngoing()
+        safe("livecontent flags (Notification)") {
+            val nCls = android.app.Notification::class.java
+            XposedHelpers.findAndHookMethod(nCls, "isMotoLiveContent", after { p ->
+                if (p.result == true) return@after
+                if (allowedNotifs.contains(p.thisObject)) p.result = true
+            })
+            XposedHelpers.findAndHookMethod(nCls, "isPromotedOngoing", after { p ->
+                if (p.result == true) return@after
+                if (allowedNotifs.contains(p.thisObject)) p.result = true
+            })
+        }
+
+        // 5) Suprimir banner flotante (heads-up) duplicado para las apps en Isla Dinamica
+        if (hideHeadsUp) {
+            safe("livecontent suppress heads-up") {
+                val humCls = XposedHelpers.findClass(
+                    "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl", cl
+                )
+                XposedHelpers.findAndHookMethod(
+                    humCls, "shouldHeadsUpBecomePinned", entryCls,
+                    after { p ->
+                        if (p.result != true) return@after
+                        val entry = p.args[0] ?: return@after
+                        val sbn = try {
+                            XposedHelpers.getObjectField(entry, "mSbn") as? StatusBarNotification
+                        } catch (_: Throwable) { null } ?: return@after
+                        if (sbn.packageName in packages) {
+                            p.result = false
+                        }
+                    }
+                )
+            }
+        }
+
+        XposedBridge.log("BetterBar: LiveContent apps permitidas=$packages chipTextMode=$chipTextMode hideHeadsUp=$hideHeadsUp")
+    }
+
     // ------------------------------------------------------------------ bateria
 
     fun hideBatteryMeterView() {
@@ -213,7 +621,8 @@ class Hook_Methods(private val cl: ClassLoader) {
         style: Int,
         scalePercent: Int = 100,
         hidePercent: Boolean = false,
-        chargingSymbol: Int = 0
+        chargingSymbol: Int = 0,
+        clockBatteryGapDp: Int = 0
     ) {
         if (style <= 0) return
         val scale = (if (scalePercent in 60..160) scalePercent else 100) / 100f
@@ -245,7 +654,7 @@ class Hook_Methods(private val cl: ClassLoader) {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     ).apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        marginStart = (4 * density).toInt()
+                        marginStart = (clockBatteryGapDp.coerceIn(-20, 20) * density).toInt()
                     }
                     endContainer.addView(view, lp)
                 } catch (t: Throwable) {
@@ -489,6 +898,213 @@ class Hook_Methods(private val cl: ClassLoader) {
         XposedHelpers.findAndHookMethod(c, "onConfigurationChanged", android.content.res.Configuration::class.java, apply)
     }
 
+    /**
+     * Ajustes finos de la barra de estado: altura, margenes laterales y espaciado independiente.
+     * - iconSpacingDp: entre iconos dentro de StatusIconContainer (Wi-Fi, senal, BT, etc.)
+     * - iconsClockGapDp: espacio entre el bloque de iconos y el reloj (cuando esta a la derecha)
+     * - clockBatteryGapDp: espacio entre el reloj (AM/PM) y el indicador de bateria
+     */
+    fun applyStatusBarTuning(
+        heightDp: Int,
+        sidePaddingDp: Int,
+        iconSpacingDp: Int,
+        iconsClockGapDp: Int = 0,
+        clockBatteryGapDp: Int = 0
+    ) {
+        val psbv = XposedHelpers.findClass(PHONE_STATUS_BAR_VIEW, cl)
+        var cachedContentsId = 0
+        var cachedDensity = 0f
+
+        fun applyGapToGroup(vg: ViewGroup?, gapPx: Int, includeFirst: Boolean = false) {
+            vg ?: return
+            for (i in 0 until vg.childCount) {
+                if (!includeFirst && i == 0) continue
+                val child = vg.getChildAt(i)
+                val lp = child.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+                if (lp.marginStart != gapPx) {
+                    lp.marginStart = gapPx
+                    child.layoutParams = lp
+                }
+            }
+        }
+
+        val applyAll: (ViewGroup) -> Unit = { root ->
+            try {
+                val res = root.resources
+                val density = res.displayMetrics.density
+                cachedDensity = density
+                val pkg = "com.android.systemui"
+                if (cachedContentsId == 0) {
+                    cachedContentsId = res.getIdentifier("status_bar_contents", "id", pkg)
+                }
+                val contents = if (cachedContentsId != 0) root.findViewById<View>(cachedContentsId) else null
+
+                if (heightDp in 24..64) {
+                    val hPx = (heightDp * density).toInt()
+                    root.layoutParams?.let { lp ->
+                        if (lp.height != hPx) {
+                            lp.height = hPx
+                            root.layoutParams = lp
+                        }
+                    }
+                    if (root.minimumHeight != hPx) root.minimumHeight = hPx
+                    contents?.layoutParams?.let { lp ->
+                        if (lp.height != hPx) {
+                            lp.height = hPx
+                            contents.layoutParams = lp
+                        }
+                    }
+                }
+
+                if (sidePaddingDp in 1..32) {
+                    val padPx = (sidePaddingDp * density).toInt()
+                    val target = contents ?: root
+                    root.clipToPadding = false
+                    root.clipChildren = false
+                    if (target is ViewGroup) {
+                        target.clipToPadding = false
+                        target.clipChildren = false
+                    }
+                    if (target.paddingStart != padPx || target.paddingEnd != padPx) {
+                        target.setPaddingRelative(padPx, target.paddingTop, padPx, target.paddingBottom)
+                    }
+                }
+
+                if (iconSpacingDp in -20..20 && iconSpacingDp != 0) {
+                    val gapPx = (iconSpacingDp * density).toInt()
+                    val iconsId = res.getIdentifier("statusIcons", "id", pkg)
+                    val iconsVg = if (iconsId != 0) root.findViewById<ViewGroup>(iconsId) else null
+                    iconsVg?.clipChildren = false
+                    iconsVg?.clipToPadding = false
+                    applyGapToGroup(iconsVg, gapPx)
+                }
+
+                // Espaciado independiente dentro de status_bar_end_side_content
+                val endId = res.getIdentifier("status_bar_end_side_content", "id", pkg)
+                val endContainer = if (endId != 0) root.findViewById<ViewGroup>(endId) else null
+                if (endContainer != null) {
+                    endContainer.clipChildren = false
+                    endContainer.clipToPadding = false
+                    val clockId = res.getIdentifier("clock", "id", pkg)
+                    val clockView = if (clockId != 0) endContainer.findViewById<View>(clockId) else null
+                    if (clockView != null && iconsClockGapDp in -20..20) {
+                        val gapPx = (iconsClockGapDp * density).toInt()
+                        val lp = clockView.layoutParams as? ViewGroup.MarginLayoutParams
+                        if (lp != null && lp.marginStart != gapPx) {
+                            lp.marginStart = gapPx
+                            clockView.layoutParams = lp
+                        }
+                        if (clockView.paddingEnd != 0) {
+                            clockView.setPaddingRelative(clockView.paddingStart, clockView.paddingTop, 0, clockView.paddingBottom)
+                        }
+                    }
+
+                    val customBat = endContainer.findViewWithTag<View>(CUSTOM_BATTERY_TAG)
+                    if (customBat != null && clockBatteryGapDp in -20..20) {
+                        val gapPx = (clockBatteryGapDp * density).toInt()
+                        val lp = customBat.layoutParams as? ViewGroup.MarginLayoutParams
+                        if (lp != null && lp.marginStart != gapPx) {
+                            lp.marginStart = gapPx
+                            customBat.layoutParams = lp
+                        }
+                    } else if (clockBatteryGapDp in -20..20) {
+                        val batId = res.getIdentifier("battery", "id", pkg)
+                        val batView = if (batId != 0) endContainer.findViewById<View>(batId) else null
+                        if (batView != null) {
+                            val gapPx = (clockBatteryGapDp * density).toInt()
+                            val lp = batView.layoutParams as? ViewGroup.MarginLayoutParams
+                            if (lp != null && lp.marginStart != gapPx) {
+                                lp.marginStart = gapPx
+                                batView.layoutParams = lp
+                            }
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                XposedBridge.log("StatusForge: applyStatusBarTuning error: $t")
+            }
+        }
+
+        val hookCallback = after { p ->
+            val root = p.thisObject as ViewGroup
+            root.post { applyAll(root) }
+            if ((iconSpacingDp in -20..20 && iconSpacingDp != 0) || iconsClockGapDp in -20..20 || clockBatteryGapDp in -20..20) {
+                root.postDelayed({ applyAll(root) }, 250L)
+            }
+        }
+
+        XposedHelpers.findAndHookMethod(psbv, "onFinishInflate", hookCallback)
+        XposedHelpers.findAndHookMethod(psbv, "onAttachedToWindow", hookCallback)
+        XposedHelpers.findAndHookMethod(psbv, "onConfigurationChanged", android.content.res.Configuration::class.java, hookCallback)
+        safe("sb tuning (onApplyWindowInsets)") {
+            XposedBridge.hookAllMethods(psbv, "onApplyWindowInsets", hookCallback)
+        }
+
+        // Evita que SystemUI sobrescriba los margenes laterales de status_bar_contents
+        if (sidePaddingDp in 1..32) {
+            safe("sb tuning (lock side padding)") {
+                XposedHelpers.findAndHookMethod(
+                    View::class.java, "setPaddingRelative",
+                    Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    before { p ->
+                        val v = p.thisObject as View
+                        if (cachedContentsId != 0 && v.id == cachedContentsId) {
+                            val d = if (cachedDensity > 0f) cachedDensity else v.resources.displayMetrics.density
+                            val padPx = (sidePaddingDp * d).toInt()
+                            p.args[0] = padPx
+                            p.args[2] = padPx
+                        }
+                    }
+                )
+                XposedHelpers.findAndHookMethod(
+                    View::class.java, "setPadding",
+                    Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    before { p ->
+                        val v = p.thisObject as View
+                        if (cachedContentsId != 0 && v.id == cachedContentsId) {
+                            val d = if (cachedDensity > 0f) cachedDensity else v.resources.displayMetrics.density
+                            val padPx = (sidePaddingDp * d).toInt()
+                            p.args[0] = padPx
+                            p.args[2] = padPx
+                        }
+                    }
+                )
+            }
+        }
+
+        // Espaciado real dentro de StatusIconContainer (Wi-Fi, señal, Bluetooth, alarma, etc.)
+        if (iconSpacingDp in -20..20 && iconSpacingDp != 0) {
+            safe("sb tuning (StatusIconContainer spacing)") {
+                val sic = XposedHelpers.findClass("com.android.systemui.statusbar.phone.StatusIconContainer", cl)
+                XposedHelpers.findAndHookMethod(
+                    sic, "onMeasure",
+                    Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                    before { p ->
+                        val vg = p.thisObject as ViewGroup
+                        if (!isInStatusBar(vg)) return@before
+                        vg.clipChildren = false
+                        vg.clipToPadding = false
+                        val d = if (cachedDensity > 0f) cachedDensity else vg.resources.displayMetrics.density
+                        val gapPx = (iconSpacingDp * d).toInt()
+                        var firstVisible = true
+                        for (i in 0 until vg.childCount) {
+                            val child = vg.getChildAt(i)
+                            if (child.visibility == View.GONE) continue
+                            val lp = child.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+                            val desired = if (firstVisible) 0 else gapPx
+                            firstVisible = false
+                            if (lp.marginStart != desired) {
+                                lp.marginStart = desired
+                            }
+                        }
+                    }
+                )
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ operador
 
     /** Oculta el nombre del operador (ej. "Claro") en Ajustes rapidos y en la parte inferior del panel. */
@@ -667,7 +1283,7 @@ class Hook_Methods(private val cl: ClassLoader) {
     }
 
     /** Mueve el reloj al lado derecho de la barra. */
-    fun moveClockRight() {
+    fun moveClockRight(iconsClockGapDp: Int = 0) {
         val psbv = XposedHelpers.findClass(PHONE_STATUS_BAR_VIEW, cl)
         val move = after { p ->
             val root = p.thisObject as ViewGroup
@@ -685,19 +1301,19 @@ class Hook_Methods(private val cl: ClassLoader) {
 
                     val oldParent = clock.parent as? ViewGroup
                     oldParent?.removeView(clock)
-                    val pad = (2 * res.displayMetrics.density).toInt()
+                    val gapPx = (iconsClockGapDp.coerceIn(-20, 20) * res.displayMetrics.density).toInt()
                     if (clock is TextView) {
                         clock.isSingleLine = true
                         clock.ellipsize = null
                         clock.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-                        clock.setPadding(pad, 0, pad, 0)
+                        clock.setPaddingRelative(0, 0, 0, 0)
                     }
                     val lp = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     ).apply {
                         gravity = Gravity.CENTER_VERTICAL
-                        marginStart = pad
+                        marginStart = gapPx
                     }
                     endContainer.addView(clock, lp)
                 } catch (t: Throwable) {
@@ -892,14 +1508,19 @@ class CustomBatteryView(
             1, 5 -> (21 * s).toInt() // Circulo / Circulo relleno
             2 -> (30 * s).toInt()    // Capsula iOS
             3 -> {
-                val baseW = if (hidePercent) 24f else 34f
-                val symW = if (charging && chargingSymbol != 5) 6f else 0f
-                ((baseW + symW) * s).toInt()
+                textPaint.textSize = 12f * s
+                val base = if (hidePercent) "$level" else "$level%"
+                val txt = if (charging) "$base${chargingSuffix()}" else base
+                kotlin.math.ceil((textPaint.measureText(txt) + 1f * s).toDouble()).toInt()
             }
             4 -> {
-                val baseW = if (hidePercent) 39f else 48f
-                val symW = if (charging && chargingSymbol != 5) 6f else 0f
-                ((baseW + symW) * s).toInt()
+                textPaint.textSize = 10f * s
+                val sym = chargingSuffix()
+                val base = if (hidePercent) "$level" else "$level%"
+                val txt = if (charging) "$base$sym" else base
+                val barW = 20f * s
+                val textW = textPaint.measureText(txt)
+                kotlin.math.ceil((barW + 4f * s + textW + 1f * s).toDouble()).toInt()
             }
             else -> (24 * s).toInt()
         }
@@ -969,7 +1590,7 @@ class CustomBatteryView(
             4 -> { // Barra delgada + porcentaje
                 val barW = 20f * s
                 val barH = 4.5f * s
-                val bx = 1f * s
+                val bx = 0f
                 val by = cy - barH / 2f
                 fillPaint.color = dimColor
                 rectF.set(bx, by, bx + barW, by + barH)
@@ -983,8 +1604,8 @@ class CustomBatteryView(
                 val sym = chargingSuffix()
                 val base = if (hidePercent) "$level" else "$level%"
                 val txt = if (charging) "$base$sym" else base
-                val txOffset = (if (hidePercent) 9.5f else 13.5f) + (if (charging && sym.isNotEmpty()) 3f else 0f)
-                canvas.drawText(txt, bx + barW + txOffset * s, ty, textPaint)
+                val textW = textPaint.measureText(txt)
+                canvas.drawText(txt, bx + barW + 4f * s + textW / 2f, ty, textPaint)
             }
             5 -> { // Circulo relleno
                 val r = 8.2f * s

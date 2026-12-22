@@ -31,6 +31,7 @@
     <string name="cat_clock">RELOJ</string>
     <string name="cat_battery">BATERÍA</string>
     <string name="cat_system_icons">ICONOS DEL SISTEMA</string>
+    <string name="cat_dynamic_island">ISLA DINÁMICA</string>
     <string name="cat_qs_notifs">AJUSTES RÁPIDOS Y NOTIFICACIONES</string>
 
     <string name="battery_style_title">ESTILO DE BATERÍA</string>
@@ -42,6 +43,38 @@
     <string name="bat_style_filled">CÍRCULO RELLENO</string>
     <string name="battery_size_title">TAMAÑO DE BATERÍA</string>
     <string name="battery_size_original">ORIGINAL</string>
+    <string name="battery_size_range_hint">Ingresa un valor entre 60 y 160 (100 = ORIGINAL).</string>
+    <string name="opt_di_disable_swipe">DESACTIVAR DESLIZAMIENTO HORIZONTAL</string>
+    <string name="opt_di_hide_heads_up">OCULTAR BANNER FLOTANTE (HEADS-UP)</string>
+    <string name="opt_di_hide_island">DESACTIVAR ISLA DINÁMICA</string>
+    <string name="di_expand_timeout_title">DURACIÓN DE TARJETA EXTENDIDA</string>
+    <string name="di_expand_timeout_range_hint">Ingresa de 1 a 30 segundos (0 = ORIGINAL, 5 s por defecto).</string>
+    <string name="di_apps_title">APPS EN ISLA DINÁMICA</string>
+    <string name="di_apps_none">NINGUNA</string>
+    <string name="di_apps_count">%1$d SELECCIONADAS</string>
+    <string name="di_apps_choose">ELEGIR</string>
+    <string name="di_apps_search">Buscar apps…</string>
+    <string name="di_apps_clear">LIMPIAR</string>
+    <string name="di_apps_done">LISTO</string>
+    <string name="di_chip_text_title">TEXTO EN CÁPSULA</string>
+    <string name="di_chip_text_time">TIEMPO (0s)</string>
+    <string name="di_chip_text_contact">CONTACTO</string>
+    <string name="di_chip_text_app">APP</string>
+    <string name="clock_size_range_hint">Ingresa un valor entre 10 y 22 SP (9 = ORIGINAL).</string>
+    <string name="size_edit_ok">APLICAR</string>
+    <string name="size_original">ORIGINAL</string>
+    <string name="sub_spaces">ESPACIOS</string>
+    <string name="sub_dimensions">DIMENSIONES</string>
+    <string name="sub_spacings">ESPACIADOS</string>
+    <string name="sb_height_title">ALTURA DE BARRA</string>
+    <string name="sb_height_range_hint">Ingresa un valor entre 24 y 64 DP (23 = ORIGINAL).</string>
+    <string name="sb_side_padding_title">MÁRGENES LATERALES</string>
+    <string name="sb_side_padding_range_hint">Ingresa un valor entre 1 y 32 DP (0 = ORIGINAL).</string>
+    <string name="sb_icon_spacing_title">ESPACIADO ENTRE ICONOS</string>
+    <string name="sb_icon_spacing_range_hint">Ingresa de -20 a 20 DP (negativo = más juntos, 0 = ORIGINAL).</string>
+    <string name="sb_icons_clock_gap_title">ESPACIO: ICONOS ↔ RELOJ</string>
+    <string name="sb_clock_battery_gap_title">ESPACIO: RELOJ ↔ BATERÍA</string>
+    <string name="sb_gap_range_hint">Ingresa de -20 a 20 DP (negativo = más juntos, positivo = más separados).</string>
     <string name="opt_hide_battery_percent_sign">OCULTAR SIGNO DE PORCENTAJE (%)</string>
     <string name="charging_symbol_title">SÍMBOLO DE CARGA</string>
     <string name="charging_sym_none">NINGUNO</string>
@@ -63,6 +96,8 @@
     <string name="opt_hide_sys_updates">OCULTAR AVISO DE ACTUALIZACIONES</string>
     <string name="opt_hide_wifi">OCULTAR WIFI</string>
     <string name="opt_hide_mobile">OCULTAR DATOS MÓVILES</string>
+    <string name="opt_hide_volte">OCULTAR VoLTE</string>
+    <string name="opt_hide_vowifi">OCULTAR VoWiFi</string>
     <string name="opt_hide_battery">OCULTAR BATERÍA</string>
     <string name="opt_hide_carrier">OCULTAR OPERADOR (AJUSTES RÁPIDOS)</string>
     <string name="opt_hide_privacy_dot">OCULTAR PUNTO VERDE</string>
