@@ -11,8 +11,8 @@ android {
         applicationId "com.elkin.statusforge"
         minSdk 28
         targetSdk 34
-        versionCode 111
-        versionName "10.10-moto-a17"
+        versionCode 112
+        versionName "10.11-moto-a17"
 
         vectorDrawables {
             useSupportLibrary true

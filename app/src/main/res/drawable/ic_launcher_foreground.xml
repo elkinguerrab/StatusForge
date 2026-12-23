@@ -1,21 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Top capsule: dark graphite (#1E2027) with crisp border (#565A66) -->
+    <!-- Top capsule: smoked graphite gradient with crisp rim -->
     <path
-        android:fillColor="#1E2027"
-        android:strokeColor="#565A66"
-        android:strokeWidth="1.0"
-        android:pathData="M39.5,36 L68.5,36 A4.5,4.5 0 0 1 73,40.5 A4.5,4.5 0 0 1 68.5,45 L39.5,45 A4.5,4.5 0 0 1 35,40.5 A4.5,4.5 0 0 1 39.5,36 Z" />
-    <!-- Middle capsule: solid forge orange (#E66A00) -->
+        android:strokeColor="#6C6F78"
+        android:strokeWidth="0.9"
+        android:pathData="M39.5,36 L68.5,36 A4.5,4.5 0 0 1 73,40.5 A4.5,4.5 0 0 1 68.5,45 L39.5,45 A4.5,4.5 0 0 1 35,40.5 A4.5,4.5 0 0 1 39.5,36 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35"
+                android:startY="40.5"
+                android:endX="73"
+                android:endY="40.5"
+                android:type="linear">
+                <item android:offset="0" android:color="#3A3C42" />
+                <item android:offset="0.5" android:color="#222328" />
+                <item android:offset="1" android:color="#17181C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Middle capsule: molten forge orange gradient with warm rim -->
     <path
-        android:fillColor="#E66A00"
-        android:pathData="M39.5,49.5 L68.5,49.5 A4.5,4.5 0 0 1 73,54 A4.5,4.5 0 0 1 68.5,58.5 L39.5,58.5 A4.5,4.5 0 0 1 35,54 A4.5,4.5 0 0 1 39.5,49.5 Z" />
-    <!-- Bottom capsule: solid titanium silver (#A6ABB2) -->
+        android:strokeColor="#FFA95E"
+        android:strokeWidth="0.7"
+        android:pathData="M39.5,49.5 L68.5,49.5 A4.5,4.5 0 0 1 73,54 A4.5,4.5 0 0 1 68.5,58.5 L39.5,58.5 A4.5,4.5 0 0 1 35,54 A4.5,4.5 0 0 1 39.5,49.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35"
+                android:startY="54"
+                android:endX="73"
+                android:endY="54"
+                android:type="linear">
+                <item android:offset="0" android:color="#FFC37A" />
+                <item android:offset="0.48" android:color="#F27A14" />
+                <item android:offset="1" android:color="#BD4306" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bottom capsule: brushed titanium silver-graphite gradient with soft rim -->
     <path
-        android:fillColor="#A6ABB2"
-        android:pathData="M39.5,63 L68.5,63 A4.5,4.5 0 0 1 73,67.5 A4.5,4.5 0 0 1 68.5,72 L39.5,72 A4.5,4.5 0 0 1 35,67.5 A4.5,4.5 0 0 1 39.5,63 Z" />
+        android:strokeColor="#B4B8BF"
+        android:strokeWidth="0.8"
+        android:pathData="M39.5,63 L68.5,63 A4.5,4.5 0 0 1 73,67.5 A4.5,4.5 0 0 1 68.5,72 L39.5,72 A4.5,4.5 0 0 1 35,67.5 A4.5,4.5 0 0 1 39.5,63 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35"
+                android:startY="67.5"
+                android:endX="73"
+                android:endY="67.5"
+                android:type="linear">
+                <item android:offset="0" android:color="#90949B" />
+                <item android:offset="0.52" android:color="#5E6168" />
+                <item android:offset="1" android:color="#44474D" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>
