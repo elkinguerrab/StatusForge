@@ -325,15 +325,21 @@ class Hook_Methods(private val cl: ClassLoader) {
      * Reemplaza ChipContent.content por OngoingActivityChipModel$Content$Text(txt)
      * para cambiar el "0s" directamente en la capsula Compose.
      */
-    fun enableLiveContentForPackages(packages: Set<String>, chipTextMode: Int = 0, hideHeadsUp: Boolean = false) {
+    fun enableLiveContentForPackages(
+        packages: Set<String>,
+        chipTextMode: Int = 0,
+        chipMaxChars: Int = 0,
+        hideHeadsUp: Boolean = false
+    ) {
         if (packages.isEmpty()) return
+        val effectiveMaxLen = if (chipMaxChars in 4..14) chipMaxChars else 7
         val allowedNotifs = java.util.Collections.synchronizedSet(
             java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
         )
         val keyToChipText = java.util.concurrent.ConcurrentHashMap<String, String>()
         val loggedPkgs = mutableSetOf<String>()
 
-        fun trimChip(raw: String, maxLen: Int = 7): String {
+        fun trimChip(raw: String, maxLen: Int = effectiveMaxLen): String {
             val clean = raw.replace('\n', ' ').trim().removePrefix("@").trim()
             return if (clean.length > maxLen) clean.substring(0, maxLen - 1).trimEnd() + "…" else clean
         }
@@ -548,7 +554,184 @@ class Hook_Methods(private val cl: ClassLoader) {
             }
         }
 
-        XposedBridge.log("BetterBar: LiveContent apps permitidas=$packages chipTextMode=$chipTextMode hideHeadsUp=$hideHeadsUp")
+        XposedBridge.log("BetterBar: LiveContent apps permitidas=$packages chipTextMode=$chipTextMode maxLen=$effectiveMaxLen hideHeadsUp=$hideHeadsUp")
+    }
+
+    /**
+     * Escala el tamano del reproductor expandido DENTRO de la Isla Dinamica
+     * (MediaViewController cuando location != 0 y location != 1, es decir excluye QS/QQS).
+     */
+    fun scaleLiveContentMediaPlayer(scalePercent: Int) {
+        val scale = (scalePercent.coerceIn(70, 160)) / 100f
+        if (scale == 1f) return
+        val mvcClass = XposedHelpers.findClass(
+            "com.android.systemui.media.controls.ui.controller.MediaViewController", cl
+        )
+        val scaledStates = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Any, Boolean>())
+        val scaledMeasurements = java.util.WeakHashMap<Any, Int>()
+
+        fun isIslandLocation(controller: Any): Boolean {
+            val loc = try { XposedHelpers.getIntField(controller, "currentEndLocation") } catch (_: Throwable) { -1 }
+            // 0 = LOCATION_QS, 1 = LOCATION_QQS -> aqui solo escalamos la Isla Dinamica
+            return loc != 0 && loc != 1
+        }
+
+        XposedBridge.hookAllMethods(mvcClass, "obtainViewState", after { p ->
+            val state = p.result ?: return@after
+            if (!isIslandLocation(p.thisObject)) return@after
+            if (scaledStates.contains(state)) return@after
+            val origH = try { XposedHelpers.getIntField(state, "height") } catch (_: Throwable) { 0 }
+            val origMH = try { XposedHelpers.getIntField(state, "measureHeight") } catch (_: Throwable) { 0 }
+            if (origH <= 0 && origMH <= 0) return@after
+            val newH = if (origH > 0) (origH * scale).toInt().coerceAtLeast(1) else origH
+            val newMH = if (origMH > 0) (origMH * scale).toInt().coerceAtLeast(1) else origMH
+            if (origH > 0) XposedHelpers.setIntField(state, "height", newH)
+            if (origMH > 0) XposedHelpers.setIntField(state, "measureHeight", newMH)
+            val refH = if (origH > 0) origH else origMH
+            val refNewH = if (origH > 0) newH else newMH
+            val widgets = try { XposedHelpers.getObjectField(state, "widgetStates") as? Map<*, *> } catch (_: Throwable) { null }
+            if (widgets != null && refH > 0) {
+                for (ws in widgets.values) {
+                    if (ws == null) continue
+                    try {
+                        val wh = XposedHelpers.getIntField(ws, "height")
+                        val wy = XposedHelpers.getFloatField(ws, "y")
+                        if (wh >= refH - 6) {
+                            XposedHelpers.setIntField(ws, "height", refNewH)
+                        } else if (wy > 0f) {
+                            XposedHelpers.setFloatField(ws, "y", wy * scale)
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+            scaledStates.add(state)
+        })
+
+        XposedHelpers.findAndHookMethod(
+            mvcClass, "setBackgroundHeights", Int::class.javaPrimitiveType,
+            before { p ->
+                if (!isIslandLocation(p.thisObject)) return@before
+                val h = p.args[0] as Int
+                if (h > 0) p.args[0] = (h * scale).toInt().coerceAtLeast(1)
+            }
+        )
+
+        XposedBridge.hookAllMethods(mvcClass, "refreshState", after { p ->
+            if (!isIslandLocation(p.thisObject)) return@after
+            val m = try { XposedHelpers.getObjectField(p.thisObject, "measurement") } catch (_: Throwable) { null } ?: return@after
+            val mh = try { XposedHelpers.getIntField(m, "measuredHeight") } catch (_: Throwable) { 0 }
+            if (mh <= 0) return@after
+            if (scaledMeasurements[m] == mh) return@after
+            val newMh = (mh * scale).toInt().coerceAtLeast(1)
+            XposedHelpers.setIntField(m, "measuredHeight", newMh)
+            scaledMeasurements[m] = newMh
+        })
+        XposedBridge.log("BetterBar: LiveContent media player scale activo ($scalePercent%)")
+    }
+
+    /**
+     * Desactiva categorias nativas de la Isla Dinamica de Motorola (LiveContentSettings)
+     * anadiendolas al ajuste "live_content_type_disabled" (separado por ';').
+     * Motorola Android 17 usa com.motorola.android.provider.MotorolaSettings$Secure.
+     */
+    fun disableLiveContentCategories(categories: Set<String>) {
+        if (categories.isEmpty()) return
+        val logged = mutableSetOf<String>()
+
+        fun hookSettingsClass(className: String) {
+            val cls = XposedHelpers.findClassIfExists(className, cl) ?: return
+            XposedBridge.hookAllMethods(cls, "getStringForUser", after { p ->
+                val name = p.args.getOrNull(1) as? String ?: return@after
+                if (name == "live_content_type_disabled") {
+                    val cur = (p.result as? String).orEmpty()
+                        .split(';').map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+                    cur.addAll(categories)
+                    val merged = cur.joinToString(";")
+                    p.result = merged
+                    if (logged.add("$className:$merged")) {
+                        XposedBridge.log("BetterBar: [$className] live_content_type_disabled='$merged'")
+                    }
+                }
+            })
+        }
+        hookSettingsClass("com.motorola.android.provider.MotorolaSettings\$Secure")
+        hookSettingsClass("android.provider.Settings\$Secure")
+
+        // Loguear categorias consultadas por LiveContentSettings.isEnabled(String)
+        val settingsCls = XposedHelpers.findClassIfExists(
+            "com.motorola.systemui.notification.livecontent.LiveContentSettings", cl
+        )
+        if (settingsCls != null) {
+            val seenCats = mutableSetOf<String>()
+            XposedHelpers.findAndHookMethod(settingsCls, "isEnabled", String::class.java, before { p ->
+                val cat = p.args.getOrNull(0) as? String ?: return@before
+                if (seenCats.add(cat)) {
+                    XposedBridge.log("BetterBar: LiveContentSettings.isEnabled('$cat') disabled=${cat in categories}")
+                }
+            })
+        }
+        // Motorola A17: la linterna en la Isla Dinamica la publica FlashlightNotificationHelperImpl
+        if ("flashlight" in categories || "torch" in categories) {
+            safe("hide flashlight livecontent (FlashlightNotificationHelperImpl)") {
+                val flCls = XposedHelpers.findClass(
+                    "com.motorola.systemui.statusbar.policy.FlashlightNotificationHelperImpl", cl
+                )
+                XposedBridge.hookAllMethods(flCls, "showFlashlightNotification", before { p ->
+                    p.result = null
+                })
+                XposedBridge.hookAllMethods(flCls, "innerShowFlashlightNotification", before { p ->
+                    p.result = null
+                })
+            }
+        }
+        XposedBridge.log("BetterBar: LiveContent categorias desactivadas=$categories")
+    }
+
+    /**
+     * Bloquea apps de musica especificas para que no aparezcan en la Isla Dinamica
+     * (mientras siguen sonando y mostrandose en Ajustes Rapidos).
+     */
+    fun blockLiveContentMediaPackages(blockedPackages: Set<String>) {
+        if (blockedPackages.isEmpty()) return
+        val logged = mutableSetOf<String>()
+        // Enganchar el constructor / actualizacion del MediaLiveContent en LiveContentRepository
+        val repoCls = XposedHelpers.findClass(
+            "com.motorola.systemui.notification.livecontent.repository.LiveContentRepository", cl
+        )
+        for (mName in arrayOf("updateMediaLiveContent", "setMediaLiveContent", "onMediaDataLoaded")) {
+            try {
+                XposedBridge.hookAllMethods(repoCls, mName, before { p ->
+                    for (arg in p.args) {
+                        if (arg == null) continue
+                        val pkg = try {
+                            XposedHelpers.getObjectField(arg, "packageName") as? String
+                        } catch (_: Throwable) {
+                            arg as? String
+                        }
+                        if (pkg != null && pkg in blockedPackages) {
+                            if (logged.add(pkg)) {
+                                XposedBridge.log("BetterBar: LiveContent media bloqueado para '$pkg' ($mName)")
+                            }
+                            p.result = null
+                            return@before
+                        }
+                    }
+                })
+            } catch (_: Throwable) {}
+        }
+        // Ademas filtrar en MediaControlPanel/MediaDataManager solo el flag de livecontent si existe
+        val mcmCls = XposedHelpers.findClassIfExists(
+            "com.motorola.systemui.notification.livecontent.LiveContentUtils", cl
+        )
+        if (mcmCls != null) {
+            XposedBridge.hookAllMethods(mcmCls, "isMediaLiveContentSupport", after { p ->
+                val pkg = p.args.firstOrNull { it is String } as? String
+                if (pkg != null && pkg in blockedPackages) {
+                    p.result = false
+                }
+            })
+        }
+        XposedBridge.log("BetterBar: LiveContent media bloqueado=$blockedPackages")
     }
 
     // ------------------------------------------------------------------ bateria

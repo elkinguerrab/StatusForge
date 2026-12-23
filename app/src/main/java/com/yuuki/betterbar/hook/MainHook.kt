@@ -166,11 +166,37 @@ class MainHook : IXposedHookLoadPackage {
         val diAllowedPkgs = diAllowedRaw
             .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val diChipTextMode = xsp.getInt("di_chip_text_mode", 0)
+        val diChipMaxChars = xsp.getInt("di_chip_max_chars", 0)
         val diHideHeadsUp = xsp.getValue("di_hide_heads_up")
-        XposedBridge.log("BetterBar: di_allowed_pkgs='$diAllowedRaw' (${diAllowedPkgs.size}), chipTextMode=$diChipTextMode, hideHeadsUp=$diHideHeadsUp")
+        XposedBridge.log("BetterBar: di_allowed_pkgs='$diAllowedRaw' (${diAllowedPkgs.size}), chipTextMode=$diChipTextMode, maxChars=$diChipMaxChars, hideHeadsUp=$diHideHeadsUp")
         if (diAllowedPkgs.isNotEmpty()) {
-            h.safe("live content allowed apps (${diAllowedPkgs.size}, mode=$diChipTextMode, noHU=$diHideHeadsUp)") {
-                h.enableLiveContentForPackages(diAllowedPkgs, diChipTextMode, diHideHeadsUp)
+            h.safe("live content allowed apps (${diAllowedPkgs.size}, mode=$diChipTextMode, max=$diChipMaxChars, noHU=$diHideHeadsUp)") {
+                h.enableLiveContentForPackages(diAllowedPkgs, diChipTextMode, diChipMaxChars, diHideHeadsUp)
+            }
+        }
+        val diMediaScale = xsp.getInt("di_media_scale", 100)
+        if (diMediaScale in 70..160 && diMediaScale != 100) {
+            h.safe("live content media scale ($diMediaScale%)") {
+                h.scaleLiveContentMediaPlayer(diMediaScale)
+            }
+        }
+        val diDisabledCats = linkedSetOf<String>()
+        if (xsp.getValue("di_cat_hide_media")) diDisabledCats += "media"
+        if (xsp.getValue("di_cat_hide_flashlight")) { diDisabledCats += "flashlight"; diDisabledCats += "torch" }
+        if (xsp.getValue("di_cat_hide_call")) diDisabledCats += "call"
+        if (xsp.getValue("di_cat_hide_timer")) { diDisabledCats += "timer"; diDisabledCats += "alarm" }
+        if (xsp.getValue("di_cat_hide_record")) { diDisabledCats += "screenRecording"; diDisabledCats += "record"; diDisabledCats += "screen_record" }
+        if (diDisabledCats.isNotEmpty()) {
+            h.safe("live content disabled categories ($diDisabledCats)") {
+                h.disableLiveContentCategories(diDisabledCats)
+            }
+        }
+        val diBlockedMediaRaw = xsp.getString("di_blocked_media_pkgs", "")
+        val diBlockedMediaPkgs = diBlockedMediaRaw
+            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (diBlockedMediaPkgs.isNotEmpty()) {
+            h.safe("live content blocked media apps (${diBlockedMediaPkgs.size})") {
+                h.blockLiveContentMediaPackages(diBlockedMediaPkgs)
             }
         }
     }

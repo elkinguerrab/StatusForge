@@ -952,7 +952,12 @@ fun DynamicIslandContent(prefs: SharedPreferences, resetVersion: Int) {
     Spacer(modifier = Modifier.height(6.dp))
     Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
 
-    DynamicIslandAppsPicker(prefs = prefs, resetVersion = resetVersion)
+    DynamicIslandAppsPicker(
+        prefs = prefs,
+        resetVersion = resetVersion,
+        prefKey = "di_allowed_pkgs",
+        title = stringResource(R.string.di_apps_title)
+    )
 
     Spacer(modifier = Modifier.height(6.dp))
     Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
@@ -1006,6 +1011,64 @@ fun DynamicIslandContent(prefs: SharedPreferences, resetVersion: Int) {
             }
         }
     }
+
+    Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
+
+    var maxChars by remember(resetVersion) {
+        val saved = prefs.getInt("di_chip_max_chars", 0)
+        mutableStateOf(if (saved in 4..14) saved else 3)
+    }
+    val maxCharsLabel = if (maxChars <= 3) stringResource(R.string.size_original) else "$maxChars"
+    EditableSizeSlider(
+        title = stringResource(R.string.di_chip_max_chars_title),
+        value = maxChars,
+        minValue = 3,
+        maxValue = 14,
+        displayLabel = maxCharsLabel,
+        rangeHint = stringResource(R.string.di_chip_max_chars_hint),
+        onValueCommit = { newVal ->
+            maxChars = newVal
+            prefs.putInt("di_chip_max_chars", if (newVal <= 3) 0 else newVal)
+        }
+    )
+
+    Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
+
+    var mediaScale by remember(resetVersion) {
+        val saved = prefs.getInt("di_media_scale", 100)
+        mutableStateOf(if (saved in 70..160) saved else 100)
+    }
+    val mediaScaleLabel = if (mediaScale == 100) stringResource(R.string.size_original) else "$mediaScale%"
+    EditableSizeSlider(
+        title = stringResource(R.string.di_media_scale_title),
+        value = mediaScale,
+        minValue = 70,
+        maxValue = 160,
+        displayLabel = mediaScaleLabel,
+        rangeHint = stringResource(R.string.di_media_scale_hint),
+        onValueCommit = { newVal ->
+            mediaScale = newVal
+            prefs.putInt("di_media_scale", newVal)
+        }
+    )
+
+    Divider(color = Color(0xFFEEEEEE), modifier = Modifier.padding(horizontal = 8.dp))
+
+    DynamicIslandAppsPicker(
+        prefs = prefs,
+        resetVersion = resetVersion,
+        prefKey = "di_blocked_media_pkgs",
+        title = stringResource(R.string.di_media_blocked_title)
+    )
+
+    Spacer(modifier = Modifier.height(6.dp))
+    CollapsibleSubSection(title = stringResource(R.string.di_sub_categories)) {
+        SettingRow("di_cat_hide_media", stringResource(R.string.opt_di_cat_hide_media), prefs, resetVersion)
+        SettingRow("di_cat_hide_flashlight", stringResource(R.string.opt_di_cat_hide_flashlight), prefs, resetVersion)
+        SettingRow("di_cat_hide_call", stringResource(R.string.opt_di_cat_hide_call), prefs, resetVersion)
+        SettingRow("di_cat_hide_timer", stringResource(R.string.opt_di_cat_hide_timer), prefs, resetVersion)
+        SettingRow("di_cat_hide_record", stringResource(R.string.opt_di_cat_hide_record), prefs, resetVersion)
+    }
 }
 
 private data class InstalledAppEntry(
@@ -1015,11 +1078,16 @@ private data class InstalledAppEntry(
 )
 
 @Composable
-private fun DynamicIslandAppsPicker(prefs: SharedPreferences, resetVersion: Int) {
+private fun DynamicIslandAppsPicker(
+    prefs: SharedPreferences,
+    resetVersion: Int,
+    prefKey: String,
+    title: String
+) {
     val context = LocalContext.current
     var showDialog by remember { mutableStateOf(false) }
-    var selectedPkgs by remember(resetVersion) {
-        val raw = prefs.getString("di_allowed_pkgs", "") ?: ""
+    var selectedPkgs by remember(prefKey, resetVersion) {
+        val raw = prefs.getString(prefKey, "") ?: ""
         mutableStateOf(
             raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         )
@@ -1027,7 +1095,7 @@ private fun DynamicIslandAppsPicker(prefs: SharedPreferences, resetVersion: Int)
 
     fun saveSelection(newSet: Set<String>) {
         selectedPkgs = newSet
-        prefs.edit().putString("di_allowed_pkgs", newSet.sorted().joinToString(",")).apply()
+        prefs.edit().putString(prefKey, newSet.sorted().joinToString(",")).apply()
     }
 
     val summaryText = if (selectedPkgs.isEmpty()) {
@@ -1046,7 +1114,7 @@ private fun DynamicIslandAppsPicker(prefs: SharedPreferences, resetVersion: Int)
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
-                text = stringResource(R.string.di_apps_title),
+                text = title,
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.Black
             )
@@ -1111,7 +1179,7 @@ private fun DynamicIslandAppsPicker(prefs: SharedPreferences, resetVersion: Int)
             containerColor = Color.White,
             title = {
                 Text(
-                    text = stringResource(R.string.di_apps_title),
+                    text = title,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black,
                     fontSize = 16.sp

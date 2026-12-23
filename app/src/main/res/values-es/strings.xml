@@ -60,6 +60,17 @@
     <string name="di_chip_text_time">TIEMPO (0s)</string>
     <string name="di_chip_text_contact">CONTACTO</string>
     <string name="di_chip_text_app">APP</string>
+    <string name="di_chip_max_chars_title">MÁXIMO DE CARACTERES EN CÁPSULA</string>
+    <string name="di_chip_max_chars_hint">Ingresa de 4 a 14 caracteres (3 = ORIGINAL, 7 por defecto).</string>
+    <string name="di_media_scale_title">TAMAÑO DEL REPRODUCTOR EN ISLA</string>
+    <string name="di_media_scale_hint">Ingresa entre 70 y 160 (100 = ORIGINAL).</string>
+    <string name="di_media_blocked_title">APPS DE MÚSICA BLOQUEADAS (ISLA)</string>
+    <string name="di_sub_categories">CATEGORÍAS NATIVAS</string>
+    <string name="opt_di_cat_hide_media">OCULTAR MÚSICA EN ISLA</string>
+    <string name="opt_di_cat_hide_flashlight">OCULTAR LINTERNA EN ISLA</string>
+    <string name="opt_di_cat_hide_call">OCULTAR LLAMADAS EN ISLA</string>
+    <string name="opt_di_cat_hide_timer">OCULTAR TEMPORIZADOR / ALARMA</string>
+    <string name="opt_di_cat_hide_record">OCULTAR GRABACIÓN</string>
     <string name="clock_size_range_hint">Ingresa un valor entre 10 y 22 SP (9 = ORIGINAL).</string>
     <string name="size_edit_ok">APLICAR</string>
     <string name="size_original">ORIGINAL</string>
